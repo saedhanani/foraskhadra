@@ -84,7 +84,7 @@ namespace Foras_Khadra.ViewModels
             new InterestItem { Key = "training_opportunities", DisplayName = "فرص التدريب" }
         };
 
-        public List<string> Countries { get; set; } = new List<string>();
-        public List<string> Nationalities { get; set; } = new List<string>();
+        public List<Foras_Khadra.Helpers.CountryNames.Choice> Countries { get; set; } = new();
+        public List<Foras_Khadra.Helpers.CountryNames.Choice> Nationalities { get; set; } = new();
     }
 }

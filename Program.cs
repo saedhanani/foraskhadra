@@ -318,12 +318,20 @@ if (app.Environment.IsDevelopment())
     }
 }
 // ===== ملء نص البحث للفرص القديمة (مرة واحدة بعد إضافة العمود؛ الحفظ اللاحق يحدّثه تلقائيًا) =====
+// وإعادة بناء ما فُهرس قبل تطبيع ؤ/ئ (2026-12): بعد إعادة البناء لا يبقى الحرفان في أي نص، فلا يتكرر العمل.
 using (var scope = app.Services.CreateScope())
 {
     try
     {
         var db = scope.ServiceProvider.GetRequiredService<ApplicationDbContext>();
-        var missing = await db.Opportunities.Where(o => o.SearchText == null).ToListAsync();
+        var waw = Foras_Khadra.Helpers.SearchIndexer.LegacyIndexChars[0];
+        var yaa = Foras_Khadra.Helpers.SearchIndexer.LegacyIndexChars[1];
+        // مقارنة ثنائية على SQL Server: ترتيب قاعدة البيانات قد يساوي ؤ بـ و فيُعيد كل الفرص في كل تشغيل
+        var missing = db.Database.IsSqlServer()
+            ? await db.Opportunities.Where(o => o.SearchText == null
+                || EF.Functions.Collate(o.SearchText, "Latin1_General_BIN2").Contains(waw)
+                || EF.Functions.Collate(o.SearchText, "Latin1_General_BIN2").Contains(yaa)).ToListAsync()
+            : await db.Opportunities.Where(o => o.SearchText == null || o.SearchText.Contains(waw) || o.SearchText.Contains(yaa)).ToListAsync();
         if (missing.Count > 0)
         {
             foreach (var o in missing) o.SearchText = Foras_Khadra.Helpers.SearchIndexer.Build(o);

@@ -55,8 +55,8 @@ namespace Foras_Khadra.Controllers
             var culture = CultureInfo.CurrentUICulture.TwoLetterISOLanguageName;
             var model = new RegisterViewModel
             {
-                Countries = GetCountries(culture),
-                Nationalities = GetCountries(culture),
+                Countries = CountryNames.Choices(culture).ToList(),
+                Nationalities = CountryNames.Choices(culture).ToList(),
                 AvailableInterests = GetAvailableInterests(culture)
             };
             return View(model);
@@ -71,9 +71,10 @@ namespace Foras_Khadra.Controllers
             returnUrl = SafeReturnUrl(returnUrl);
             ViewData["ReturnUrl"] = returnUrl;
             var culture = CultureInfo.CurrentUICulture.TwoLetterISOLanguageName;
-            model.Countries = GetCountries(culture);
-            model.Nationalities = GetCountries(culture);
+            model.Countries = CountryNames.Choices(culture).ToList();
+            model.Nationalities = CountryNames.Choices(culture).ToList();
             model.AvailableInterests = GetAvailableInterests(culture);
+            var (countryName, nationalityName) = StoredCountries(model.Country, model.Nationality);
 
             if (!ModelState.IsValid) return View(model);
 
@@ -101,8 +102,8 @@ namespace Foras_Khadra.Controllers
                 FirstName = model.FirstName,
                 LastName = model.LastName,
                 FullName = $"{model.FirstName} {model.LastName}".Trim(),
-                Country = model.Country,
-                Nationality = model.Nationality,
+                Country = countryName,
+                Nationality = nationalityName,
                 Interests = model.Interests,
                 Role = UserRole.User,
                 CreatedAt = System.DateTime.Now
@@ -432,34 +433,16 @@ namespace Foras_Khadra.Controllers
             return RedirectToAction("Dashboard", "User");
         }
 
-        // ===== مساعد لجلب الدول والجنسية =====
-        private List<string> GetCountries(string culture = null)
+        // ===== الدولة والجنسية: القائمة من Helpers/CountryNames، والنموذج يرسل رمز ISO ويُخزَّن الاسم العربي =====
+        private (string? Country, string? Nationality) StoredCountries(string? countryIso, string? nationalityIso)
         {
-            culture ??= CultureInfo.CurrentUICulture.TwoLetterISOLanguageName;
-
-            var countries = CultureInfo.GetCultures(CultureTypes.SpecificCultures)
-                .Select(c =>
-                {
-                    try
-                    {
-                        var region = new RegionInfo(c.Name);
-                        // إذا أردنا التصفية حسب الرمز
-                        if (region.TwoLetterISORegionName == "IL") // إسرائيل فقط
-                            return null;
-
-                        return culture == "ar" ? region.NativeName : region.EnglishName;
-                    }
-                    catch
-                    {
-                        return null;
-                    }
-                })
-                .Where(r => !string.IsNullOrEmpty(r))
-                .Distinct()
-                .OrderBy(r => r)
-                .ToList();
-
-            return countries;
+            var country = CountryNames.StoredName(countryIso);
+            var nationality = CountryNames.StoredName(nationalityIso);
+            var pick = T("اختر دولة من القائمة", "Choose a country from the list", "Choisissez un pays dans la liste");
+            // الحقل الفارغ يرفضه [Required]؛ هنا القيمة غير الموجودة في القائمة
+            if (country == null && !string.IsNullOrWhiteSpace(countryIso)) ModelState.AddModelError("Country", pick);
+            if (nationality == null && !string.IsNullOrWhiteSpace(nationalityIso)) ModelState.AddModelError("Nationality", pick);
+            return (country, nationality);
         }
 
 
@@ -636,11 +619,12 @@ namespace Foras_Khadra.Controllers
                 FirstName = user.FirstName,
                 LastName = user.LastName,
                 Email = user.Email,
-                Country = user.Country,
-                Nationality = user.Nationality,
+                // رمز ISO لتحديد الخيار في القائمة (القيم القديمة تُعرَّف أيضًا)؛ ما لا يُعرف يبقى كما هو للعرض
+                Country = CountryNames.FindIso(user.Country) ?? user.Country,
+                Nationality = CountryNames.FindIso(user.Nationality) ?? user.Nationality,
                 Interests = user.Interests,
-                Countries = GetCountries(culture),
-                Nationalities = GetCountries(culture),
+                Countries = CountryNames.Choices(culture).ToList(),
+                Nationalities = CountryNames.Choices(culture).ToList(),
                 AvailableInterests = GetAvailableInterests(culture)
             };
 
@@ -654,9 +638,10 @@ namespace Foras_Khadra.Controllers
         {
             var culture = CultureInfo.CurrentUICulture.TwoLetterISOLanguageName;
 
-            model.Countries = GetCountries(culture);
-            model.Nationalities = GetCountries(culture);
+            model.Countries = CountryNames.Choices(culture).ToList();
+            model.Nationalities = CountryNames.Choices(culture).ToList();
             model.AvailableInterests = GetAvailableInterests(culture);
+            var (countryName, nationalityName) = StoredCountries(model.Country, model.Nationality);
 
             if (!ModelState.IsValid) return View(model);
 
@@ -666,8 +651,8 @@ namespace Foras_Khadra.Controllers
             user.FirstName = model.FirstName;
             user.LastName = model.LastName;
             user.FullName = $"{model.FirstName} {model.LastName}";
-            user.Country = model.Country;
-            user.Nationality = model.Nationality;
+            user.Country = countryName;
+            user.Nationality = nationalityName;
             user.Interests = model.Interests;
 
             var emailChangeRequested = !string.Equals(user.Email, model.Email?.Trim(), StringComparison.OrdinalIgnoreCase);

@@ -153,10 +153,7 @@
                                 <label asp-for="Country" class="reg-label">@Localizer["CountryLabel"]</label>
                                 <select asp-for="Country" id="Country" class="reg-input">
                                     <option value="">@Localizer["CountryPlaceholder"]</option>
-                                    @foreach (var c in Model.Countries)
-                                    {
-                                        <option value="@c">@c</option>
-                                    }
+                                    <partial name="_CountryOptions" model="new Foras_Khadra.Helpers.CountryNames.SelectModel(Model.Countries, Model.Country)" />
                                 </select>
                                 <span asp-validation-for="Country" class="text-danger"></span>
                             </div>
@@ -164,10 +161,7 @@
                                 <label asp-for="Nationality" class="reg-label">@Localizer["NationalityLabel"]</label>
                                 <select asp-for="Nationality" id="Nationality" class="reg-input">
                                     <option value="">@Localizer["NationalityPlaceholder"]</option>
-                                    @foreach (var n in Model.Nationalities)
-                                    {
-                                        <option value="@n">@n</option>
-                                    }
+                                    <partial name="_CountryOptions" model="new Foras_Khadra.Helpers.CountryNames.SelectModel(Model.Nationalities, Model.Nationality)" />
                                 </select>
                                 <span asp-validation-for="Nationality" class="text-danger"></span>
                             </div>

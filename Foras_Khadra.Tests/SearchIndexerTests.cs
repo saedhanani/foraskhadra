@@ -10,6 +10,8 @@ namespace Foras_Khadra.Tests
         [InlineData("منحة ماجستير", "منحه ماجستير")]                 // ة → ه
         [InlineData("أحمد إبراهيم آدم", "احمد ابراهيم ادم")]        // الهمزات → ا
         [InlineData("مستشفى", "مستشفي")]                           // ى → ي
+        [InlineData("مؤتمرات", "موتمرات")]                          // ؤ → و
+        [InlineData("بيئة", "بييه")]                                // ئ → ي
         [InlineData("مُحَمَّد", "محمد")]                            // التشكيل يُحذف
         [InlineData("فـــرص", "فرص")]                               // التطويل يُحذف
         [InlineData("<p>Hello&nbsp;<b>World</b>!</p>", "hello world")]
@@ -32,6 +34,41 @@ namespace Foras_Khadra.Tests
             var terms = SearchIndexer.Terms("منحة  المنحة و منحة a 2026");
 
             Assert.Equal(new[] { "منحه", "المنحه", "2026" }, terms);
+        }
+
+        // من سجل «بحث بصفر نتائج» على الإنتاج (2026-12): الهمزة على الواو، وكلمات الطلب، والأخطاء الإملائية
+        [Theory]
+        [InlineData("موتمرات", "مؤتمرات")]
+        [InlineData("شئون", "شئون")]
+        [InlineData("بيئه", "بيئة")]
+        public void Normalize_HamzaSeatsMatchTheBareLetter(string typed, string inText)
+        {
+            Assert.Equal(SearchIndexer.Normalize(inText), SearchIndexer.Normalize(typed));
+            Assert.Contains(SearchIndexer.Terms(typed).Single(), SearchIndexer.Normalize("نص " + inText + " نص"));
+        }
+
+        [Theory]
+        [InlineData("ابحث عن موتمرات", new[] { "موتمرات" })]
+        [InlineData("أبحث عن تدريبات", new[] { "تدريبات" })]
+        [InlineData("أريد منحة ماجيستير", new[] { "منحه", "ماجستير" })]
+        [InlineData("منحة الماجيستير", new[] { "منحه", "ماجستير" })]
+        [InlineData("اوربا", new[] { "اوروبا" })]
+        [InlineData("بكلوريوس", new[] { "بكالوريوس" })]
+        [InlineData("looking for internships", new[] { "internships" })]
+        [InlineData("تدريب عن بعد", new[] { "تدريب", "عن", "بعد" })]   // «عن» بلا كلمة طلب قبلها تبقى
+        [InlineData("ابحث", new string[0])]
+        public void Terms_DropRequestWordsAndFixCommonMisspellings(string query, string[] expected)
+        {
+            Assert.Equal(expected, SearchIndexer.Terms(query));
+        }
+
+        [Fact]
+        public void Terms_FindTheOpportunityTextTheyWereMeantFor()
+        {
+            var text = SearchIndexer.Build(new Opportunity { TitleAr = "مؤتمر الشباب في أوروبا لطلبة الماجستير" });
+
+            foreach (var q in new[] { "ابحث عن موتمر", "اوربا", "ماجيستير" })
+                Assert.All(SearchIndexer.Terms(q), t => Assert.Contains(t, text));
         }
 
         [Fact]

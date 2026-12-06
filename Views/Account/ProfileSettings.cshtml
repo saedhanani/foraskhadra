@@ -512,12 +512,12 @@
 
                 <div class="user-id-row">
                     <div class="user-id-label">@Localizer["Country"]</div>
-                    <div class="user-id-value">@Model.Country</div>
+                    <div class="user-id-value">@Foras_Khadra.Helpers.CountryNames.Display(Model.Country, System.Globalization.CultureInfo.CurrentUICulture.TwoLetterISOLanguageName)</div>
                 </div>
 
                 <div class="user-id-row">
                     <div class="user-id-label">@Localizer["Nationality"]</div>
-                    <div class="user-id-value">@Model.Nationality</div>
+                    <div class="user-id-value">@Foras_Khadra.Helpers.CountryNames.Display(Model.Nationality, System.Globalization.CultureInfo.CurrentUICulture.TwoLetterISOLanguageName)</div>
                 </div>
 
                 <div class="user-id-row" style="align-items:flex-start;">
@@ -596,17 +596,7 @@
                                         <label asp-for="Country" class="form-label">@Localizer["Country"]</label>
                                         <select asp-for="Country" class="form-select profile-select">
                                             <option value="">@Localizer["SelectCountry"]</option>
-                                            @foreach (var c in Model.Countries)
-                                            {
-                                                if (c == Model.Country)
-                                                {
-                                                    <option value="@c" selected>@c</option>
-                                                }
-                                                else
-                                                {
-                                                    <option value="@c">@c</option>
-                                                }
-                                            }
+                                            <partial name="_CountryOptions" model="new Foras_Khadra.Helpers.CountryNames.SelectModel(Model.Countries, Model.Country)" />
                                         </select>
                                     </div>
 
@@ -614,17 +604,7 @@
                                         <label asp-for="Nationality" class="form-label">@Localizer["Nationality"]</label>
                                         <select asp-for="Nationality" class="form-select profile-select">
                                             <option value="">@Localizer["SelectNationality"]</option>
-                                            @foreach (var n in Model.Nationalities)
-                                            {
-                                                if (n == Model.Nationality)
-                                                {
-                                                    <option value="@n" selected>@n</option>
-                                                }
-                                                else
-                                                {
-                                                    <option value="@n">@n</option>
-                                                }
-                                            }
+                                            <partial name="_CountryOptions" model="new Foras_Khadra.Helpers.CountryNames.SelectModel(Model.Nationalities, Model.Nationality)" />
                                         </select>
                                     </div>
                                 </div>

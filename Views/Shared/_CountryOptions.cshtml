@@ -1,0 +1,19 @@
+@* خيارات الدولة/الجنسية (Helpers/CountryNames): الوطن العربي أولًا ثم بقية الدول؛ القيمة رمز ISO *@
+@model Foras_Khadra.Helpers.CountryNames.SelectModel
+@{
+    var lang = System.Globalization.CultureInfo.CurrentUICulture.TwoLetterISOLanguageName;
+    var arabLabel = lang == "en" ? "Arab world" : lang == "fr" ? "Monde arabe" : "الوطن العربي";
+    var otherLabel = lang == "en" ? "Other countries" : lang == "fr" ? "Autres pays" : "دول أخرى";
+}
+<optgroup label="@arabLabel">
+    @foreach (var c in Model.Choices.Where(c => c.IsArab))
+    {
+        <option value="@c.Iso" selected="@(string.Equals(c.Iso, Model.Selected, StringComparison.OrdinalIgnoreCase))">@c.Name</option>
+    }
+</optgroup>
+<optgroup label="@otherLabel">
+    @foreach (var c in Model.Choices.Where(c => !c.IsArab))
+    {
+        <option value="@c.Iso" selected="@(string.Equals(c.Iso, Model.Selected, StringComparison.OrdinalIgnoreCase))">@c.Name</option>
+    }
+</optgroup>

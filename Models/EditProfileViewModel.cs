@@ -40,7 +40,7 @@ namespace Foras_Khadra.Models
 };
 
 
-        public List<string> Countries { get; set; } = new();
-        public List<string> Nationalities { get; set; } = new();
+        public List<Foras_Khadra.Helpers.CountryNames.Choice> Countries { get; set; } = new();
+        public List<Foras_Khadra.Helpers.CountryNames.Choice> Nationalities { get; set; } = new();
     }
 }
