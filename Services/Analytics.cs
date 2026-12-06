@@ -9,7 +9,8 @@ namespace Foras_Khadra.Services
 {
     /// <summary>
     /// تحليلات داخلية بلا كوكيز: مشاهدات الصفحات ومصادر الزيارات والأحداث تُجمَّع في الذاكرة (singleton) وتُكتب كصفوف يومية
-    /// كل دقيقة (AnalyticsFlushService). لا عناوين IP ولا معرّفات زوار؛ الزاحفات والمديرون لا يُعدّون.
+    /// كل دقيقة (AnalyticsFlushService). لا عناوين IP ولا معرّفات زوار في الجداول؛ الزاحفات والمديرون لا يُعدّون
+    /// (AnalyticsGate: الاسم، لغة المتصفح، السرعة — يمسك عناوين IP بالذاكرة ليوم واحد فقط).
     /// </summary>
     public interface IAnalytics
     {
@@ -208,6 +209,8 @@ namespace Foras_Khadra.Services
         public static IApplicationBuilder UseAnalytics(this IApplicationBuilder app)
         {
             var analytics = app.ApplicationServices.GetRequiredService<IAnalytics>();
+            var log = app.ApplicationServices.GetRequiredService<ILoggerFactory>().CreateLogger("Foras_Khadra.Analytics");
+            var gate = new AnalyticsGate(); // عدّادات بالذاكرة ليوم واحد؛ لا يُخزَّن IP في قاعدة البيانات
             return app.Use(async (context, next) =>
             {
                 await next();
@@ -217,11 +220,22 @@ namespace Foras_Khadra.Services
                 if (!HttpMethods.IsGet(request.Method) || response.StatusCode != StatusCodes.Status200OK) return;
                 if (response.ContentType == null || !response.ContentType.StartsWith("text/html", StringComparison.OrdinalIgnoreCase)) return;
                 if (context.Features.Get<IStatusCodeReExecuteFeature>() != null) return;
-                if (AnalyticsRules.IsBot(request.Headers.UserAgent)) return;
                 if (context.User?.IsInRole("Admin") == true) return;
 
                 var bare = CultureRouting.StripPrefix(request.Path.Value);
                 if (!AnalyticsRules.ShouldTrack(bare)) return;
+
+                // زاحف معلن، أو بلا لغة متصفح، أو سرعة غير بشرية → لا يُعدّ؛ ويُسجَّل أول مرة في اليوم لنعرفه
+                var ip = context.Connection.RemoteIpAddress?.ToString();
+                var userAgent = request.Headers.UserAgent.ToString();
+                var (reason, firstToday) = gate.Check(ip, userAgent, request.Headers.AcceptLanguage.ToString(), DateTime.Now);
+                if (reason != null)
+                {
+                    if (firstToday)
+                        log.LogInformation("Analytics skipped ({Reason}) ip={Ip} path={Path} referer={Referer} ua={UserAgent}",
+                            reason, ip, request.Path.Value, request.Headers.Referer.ToString(), userAgent);
+                    return;
+                }
 
                 var (path, opportunityId) = AnalyticsRules.Normalize(request.Path.Value, request.Query);
                 var culture = CultureRouting.FromPath(request.Path.Value) ?? CultureRouting.Default;

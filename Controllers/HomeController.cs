@@ -254,6 +254,7 @@ namespace Foras_Khadra.Controllers
             var lang = System.Globalization.CultureInfo.CurrentUICulture.TwoLetterISOLanguageName;
             string T(string ar, string en, string fr) => lang == "en" ? en : lang == "fr" ? fr : ar;
             var vm = await BuildListAsync(new OpportunityQuery { Within = within, Sort = "deadline", Page = Math.Max(1, page) }, null);
+            if (IsPastEnd(page, vm)) return NotFound();
             ViewData["ListTitle"] = within == 15
                 ? T("فرص تنتهي خلال 15 يومًا", "Opportunities closing within 15 days", "Opportunités qui se clôturent sous 15 jours")
                 : T("فرص تنتهي خلال 7 أيام", "Opportunities closing within 7 days", "Opportunités qui se clôturent sous 7 jours");
@@ -282,6 +283,7 @@ namespace Foras_Khadra.Controllers
                 if (landing == null) return NotFound();
                 var all = await CountriesAsync();
                 var vm = await BuildListAsync(OpportunityQuery.Merge(landing.Query(), q), null, all);
+                if (IsPastEnd(q.Page, vm)) return NotFound();
                 vm.Landing = landing;
                 vm.ExtraFilter = OpportunityFilter.Parse(q, all);
                 vm.LandingIndexable = landing.IsIndexable(await LandingPage.OpenCountAsync(_context, landing, all, DateTime.Now),
@@ -291,8 +293,15 @@ namespace Foras_Khadra.Controllers
             if (!string.Equals(type, page.Slug, StringComparison.Ordinal))
                 return RedirectToActionPermanent(nameof(ByType), new { type = page.Slug, page = q.Page > 1 ? q.Page : (int?)null }); // الأسماء القديمة والأحرف الكبيرة → الرابط القانوني
             q.Type = new List<string> { page.Type.ToString() };
-            return View("AllOpportunities", await BuildListAsync(q, page));
+            var typeVm = await BuildListAsync(q, page);
+            return IsPastEnd(q.Page, typeVm) ? NotFound() : View("AllOpportunities", typeVm);
         }
+
+        /// <summary>
+        /// صفحة ترقيم بعد الأخيرة → 404 (2026-12): كانت تُعرض فارغة مع «التالي» إلى ما بعدها وروابط en/fr،
+        /// فعلِق زاحف فيها بلا نهاية (عشرات آلاف المشاهدات الوهمية في 11–12 و26–27 نوفمبر) وأهدر ميزانية زحف Google.
+        /// </summary>
+        private static bool IsPastEnd(int requestedPage, AllOpportunitiesViewModel vm) => requestedPage > vm.TotalPages;
 
         // ================= صفحة كل الفرص العامة =================
         [Microsoft.AspNetCore.RateLimiting.EnableRateLimiting("search")]
@@ -305,6 +314,7 @@ namespace Foras_Khadra.Controllers
                 return RedirectToActionPermanent(nameof(ByType), new { type = OpportunityTypePages.For(parsed.Types[0]).Slug, page = q.Page > 1 ? q.Page : (int?)null });
 
             var vm = await BuildListAsync(q, null, countries, parsed);
+            if (IsPastEnd(q.Page, vm)) return NotFound();
 
             // تحليلات: عدد عمليات البحث، والبحث بصفر نتائج مع العبارة (ما يطلبه الزوار ولا نملكه)
             if (parsed.Search.Length > 0)

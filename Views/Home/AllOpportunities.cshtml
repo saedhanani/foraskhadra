@@ -899,14 +899,31 @@
     @if (Model.TotalPages > 1)
     {
         <div class="pagination-container mt-5 mb-5">
+            @* لا رابط «التالي» في الصفحة الأخيرة ولا «السابق» في الأولى: كان الزاحف يتبعه إلى صفحات فارغة بلا نهاية *@
             <div class="next-page-prompt" style="visibility:@(Model.Page < Model.TotalPages ? "visible" : "hidden")">
-                <a href="@PageUrl(Model.Page + 1)">@Localizer["next_page"]</a>
+                @if (Model.Page < Model.TotalPages)
+                {
+                    <a href="@PageUrl(Model.Page + 1)">@Localizer["next_page"]</a>
+                }
+                else
+                {
+                    <span>@Localizer["next_page"]</span>
+                }
             </div>
 
             <nav class="pagination-controls" aria-label="pagination">
-                <a href="@PageUrl(Model.Page - 1)" rel="prev" class="pagination-arrow prev-arrow @(Model.Page == 1 ? "disabled-link" : "")">
-                    <i class="bi bi-chevron-right dir-flip"></i>
-                </a>
+                @if (Model.Page > 1)
+                {
+                    <a href="@PageUrl(Model.Page - 1)" rel="prev" class="pagination-arrow prev-arrow">
+                        <i class="bi bi-chevron-right dir-flip"></i>
+                    </a>
+                }
+                else
+                {
+                    <span class="pagination-arrow prev-arrow disabled-link" aria-hidden="true">
+                        <i class="bi bi-chevron-right dir-flip"></i>
+                    </span>
+                }
                 @{ int? previousNumber = null; }
                 @foreach (var i in pageNumbers)
                 {
@@ -917,9 +934,18 @@
                     <a href="@PageUrl(i)" class="page-link-num @(i == Model.Page ? "active" : "")">@i</a>
                     previousNumber = i;
                 }
-                <a href="@PageUrl(Model.Page + 1)" rel="next" class="pagination-arrow next-arrow @(Model.Page == Model.TotalPages ? "disabled-link" : "")">
-                    <i class="bi bi-chevron-left dir-flip"></i>
-                </a>
+                @if (Model.Page < Model.TotalPages)
+                {
+                    <a href="@PageUrl(Model.Page + 1)" rel="next" class="pagination-arrow next-arrow">
+                        <i class="bi bi-chevron-left dir-flip"></i>
+                    </a>
+                }
+                else
+                {
+                    <span class="pagination-arrow next-arrow disabled-link" aria-hidden="true">
+                        <i class="bi bi-chevron-left dir-flip"></i>
+                    </span>
+                }
             </nav>
         </div>
     }
