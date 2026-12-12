@@ -763,6 +763,20 @@
                         _ => "لا توجد فرص حالياً تطابق بحثك!"
                     })
                 </p>
+                @* خطة النمو 0.9: الصفر سببه الفلاتر لا العبارة → رابط إلى نتائج العبارة وحدها بدل نهاية مسدودة *@
+                @if (Model.SearchOnlyCount > 0)
+                {
+                    <p>
+                        <a class="fk-btn fk-btn-primary" href="@Url.Action("AllOpportunities", "Home", new { search = Model.Filter.Search })">
+                            @(lang switch
+                            {
+                                "en" => $"Show results for “{Model.Filter.Search}” without filters ({Model.SearchOnlyCount})",
+                                "fr" => $"Afficher les résultats pour « {Model.Filter.Search} » sans filtres ({Model.SearchOnlyCount})",
+                                _ => $"اعرض نتائج «{Model.Filter.Search}» بلا فلاتر ({Model.SearchOnlyCount})"
+                            })
+                        </a>
+                    </p>
+                }
             </div>
         }
         else

@@ -73,6 +73,11 @@ namespace Foras_Khadra.Helpers
 
         public bool HasCriteria => Types.Count > 0 || HasCriteriaBeyondType;
 
+        /// <summary>أي فلتر غير عبارة البحث (النوع، الدولة، التمويل…): بحث بصفر نتائج معها قد يكون سببه الفلتر لا العبارة.</summary>
+        public bool HasFiltersBesideSearch =>
+            Types.Count > 0 || CountryIso != null || CountryName != null || Funding != null || Degree != null
+            || Fields.Count > 0 || Theme != null || Host != null || Remote || NoIelts || Women || Within != null;
+
         /// <summary>نوع واحد ولا شيء آخر: صفحته الخاصة /opportunities/{slug} هي القانونية.</summary>
         public bool IsSingleTypeOnly => Types.Count == 1 && !HasCriteriaBeyondType;
     }

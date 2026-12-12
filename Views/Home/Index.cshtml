@@ -7,8 +7,11 @@
     ViewData["Title"] = Localizer["TitlePage"];
     var culture = System.Globalization.CultureInfo.CurrentUICulture.TwoLetterISOLanguageName;
     var dir = culture == "ar" ? "rtl" : "ltr";
+    // Organization + WebSite لمحركات البحث: اسم الموقع وشعاره وحساباته (خطة النمو 0.3)
+    var siteJson = Foras_Khadra.Helpers.OpportunitySeo.SiteJson($"{Context.Request.Scheme}://{Context.Request.Host}{Context.Request.PathBase}", culture);
 
 }
+@Html.Raw("<script type=\"application/ld+json\">" + siteJson + "</script>")
 
 <!-- External styles and icon library -->
 <link asp-append-version="true" href="/css/Home.css" rel="stylesheet" />

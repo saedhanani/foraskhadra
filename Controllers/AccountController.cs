@@ -52,14 +52,7 @@ namespace Foras_Khadra.Controllers
                 Response.Cookies.Append(ReferralCookie, @ref.Trim().ToUpperInvariant(),
                     new CookieOptions { Expires = DateTimeOffset.UtcNow.AddDays(30), IsEssential = true, HttpOnly = true, SameSite = SameSiteMode.Lax });
 
-            var culture = CultureInfo.CurrentUICulture.TwoLetterISOLanguageName;
-            var model = new RegisterViewModel
-            {
-                Countries = CountryNames.Choices(culture).ToList(),
-                Nationalities = CountryNames.Choices(culture).ToList(),
-                AvailableInterests = GetAvailableInterests(culture)
-            };
-            return View(model);
+            return View(new RegisterViewModel());
         }
 
         // ===== POST: RegisterUser =====
@@ -70,19 +63,15 @@ namespace Foras_Khadra.Controllers
         {
             returnUrl = SafeReturnUrl(returnUrl);
             ViewData["ReturnUrl"] = returnUrl;
-            var culture = CultureInfo.CurrentUICulture.TwoLetterISOLanguageName;
-            model.Countries = CountryNames.Choices(culture).ToList();
-            model.Nationalities = CountryNames.Choices(culture).ToList();
-            model.AvailableInterests = GetAvailableInterests(culture);
+            // خطة النمو 0.8: بريد وكلمة مرور فقط؛ الدولة والجنسية والاهتمامات تُقبل إن أُرسلت (نماذج قديمة مفتوحة في المتصفح)
             var (countryName, nationalityName) = StoredCountries(model.Country, model.Nationality);
+            model.Email = (model.Email ?? string.Empty).Trim();
+            // قاعدة Identity (رقم واحد على الأقل) برسالة بلغة الصفحة بدل رسالة Identity الإنجليزية
+            if (!string.IsNullOrEmpty(model.Password) && !model.Password.Any(char.IsDigit))
+                ModelState.AddModelError(nameof(model.Password), T("أضف رقمًا واحدًا على الأقل إلى كلمة المرور.",
+                    "Add at least one digit to the password.", "Ajoutez au moins un chiffre au mot de passe."));
 
             if (!ModelState.IsValid) return View(model);
-
-            if (model.Interests == null || !model.Interests.Any())
-            {
-                ModelState.AddModelError("Interests", _localizer["ChooseOneInterest"].Value);
-                return View(model);
-            }
 
             var existingUser = await _userManager.FindByEmailAsync(model.Email);
             if (existingUser != null)
@@ -95,16 +84,20 @@ namespace Foras_Khadra.Controllers
                 return RedirectToAction("RegisterConfirmation", new { returnUrl });
             }
 
+            // بلا اسم: الجزء الأول من البريد (كما في تسجيل البوصلة)؛ يعدّله من ملفه الشخصي
+            var firstName = string.IsNullOrWhiteSpace(model.FirstName) ? CompassController.NameFromEmail(model.Email) : model.FirstName.Trim();
+            var lastName = (model.LastName ?? string.Empty).Trim();
             var user = new ApplicationUser
             {
                 UserName = model.Email,
                 Email = model.Email,
-                FirstName = model.FirstName,
-                LastName = model.LastName,
-                FullName = $"{model.FirstName} {model.LastName}".Trim(),
-                Country = countryName,
-                Nationality = nationalityName,
-                Interests = model.Interests,
+                FirstName = firstName,
+                LastName = lastName,
+                FullName = $"{firstName} {lastName}".Trim(),
+                Country = countryName ?? string.Empty,
+                Nationality = nationalityName ?? string.Empty,
+                Interests = model.Interests ?? new List<string>(),
+                Language = Lang,
                 Role = UserRole.User,
                 CreatedAt = System.DateTime.Now
             };

@@ -103,6 +103,56 @@ document.addEventListener('click', function (e) {
         .finally(function () { btn.disabled = false; });
 });
 
+// ===== عدّاد أحداث المتصفح (خطة النمو): نقرات المشاركة وخطوات البوصلة → /api/site/signal (أسماء محددة سلفًا في الخادم) =====
+function fkSignal(name, label) {
+    try {
+        var body = new URLSearchParams({ name: name, label: String(label) });
+        if (navigator.sendBeacon) navigator.sendBeacon('/api/site/signal', body);
+        else fetch('/api/site/signal', { method: 'POST', body: body, keepalive: true, credentials: 'same-origin' }).catch(function () { });
+    } catch (err) { }
+}
+
+// ===== أزرار المشاركة (Views/Shared/_ShareBar.cshtml): عدّ النقرة، نسخ الرابط، والمشاركة الأصلية على الهاتف =====
+document.addEventListener('DOMContentLoaded', function () {
+    if (!navigator.share) return;
+    document.querySelectorAll('[data-share="native"]').forEach(function (el) { el.hidden = false; });
+});
+document.addEventListener('click', function (e) {
+    var btn = e.target.closest('[data-share]');
+    if (!btn) return;
+    var network = btn.getAttribute('data-share');
+    fkSignal('share.click', network);
+
+    if (network === 'native') {
+        e.preventDefault();
+        navigator.share({ title: btn.getAttribute('data-title'), text: btn.getAttribute('data-text'), url: btn.getAttribute('data-url') }).catch(function () { });
+        return;
+    }
+    if (network !== 'copy') return; // بقية الأزرار روابط عادية تفتح الشبكة
+
+    e.preventDefault();
+    var url = btn.getAttribute('data-url');
+    var label = btn.querySelector('span');
+    var original = label ? label.textContent : '';
+    function done() {
+        if (!label) return;
+        label.textContent = btn.getAttribute('data-done');
+        btn.classList.add('is-done');
+        setTimeout(function () { label.textContent = original; btn.classList.remove('is-done'); }, 2000);
+    }
+    function fallback() {
+        // متصفحات قديمة أو صفحة بلا https: حقل مؤقت ثم أمر النسخ القديم
+        var input = document.createElement('input');
+        input.value = url;
+        document.body.appendChild(input);
+        input.select();
+        try { document.execCommand('copy'); done(); } catch (err) { }
+        input.remove();
+    }
+    if (navigator.clipboard && navigator.clipboard.writeText) navigator.clipboard.writeText(url).then(done, fallback);
+    else fallback();
+});
+
 // ===== جرس الإشعارات (زر notifMenu في _Layout): جلب القائمة عند الفتح ثم تعليم الكل مقروءًا =====
 var fkNotifLoaded = false;
 function fkLoadNotifications() {

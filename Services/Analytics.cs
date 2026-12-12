@@ -14,7 +14,8 @@ namespace Foras_Khadra.Services
     /// </summary>
     public interface IAnalytics
     {
-        void PageView(string normalizedPath, string culture, string source, int? opportunityId);
+        /// <param name="visitor">بصمة الزائر (Helpers/VisitorKey) لعدّ الزيارات والزوار الفريدين؛ null = مشاهدة فقط.</param>
+        void PageView(string normalizedPath, string culture, string source, int? opportunityId, ulong? visitor = null);
         void Event(string name, string? label = null);
     }
 
@@ -24,7 +25,16 @@ namespace Foras_Khadra.Services
         Dictionary<(DateOnly Day, string Event, string? Label), int> Events,
         Dictionary<(DateOnly Day, int OpportunityId), int> OpportunityViews)
     {
-        public bool IsEmpty => Views.Count == 0 && Sources.Count == 0 && Events.Count == 0 && OpportunityViews.Count == 0;
+        /// <summary>زيارات بدأت في اليوم (خطة النمو 0.1).</summary>
+        public Dictionary<DateOnly, int> Visits { get; init; } = new();
+        /// <summary>خانات HyperLogLog لزوار اليوم منذ آخر تفريغ — تُدمج مع صف اليوم.</summary>
+        public Dictionary<DateOnly, byte[]> Sketches { get; init; } = new();
+        public Dictionary<(DateOnly Day, string Source), int> SourceVisits { get; init; } = new();
+        /// <summary>صفحات الدخول: أول صفحة في كل زيارة.</summary>
+        public Dictionary<(DateOnly Day, string Path, string Culture), int> Entries { get; init; } = new();
+
+        public bool IsEmpty => Views.Count == 0 && Sources.Count == 0 && Events.Count == 0 && OpportunityViews.Count == 0
+            && Visits.Count == 0 && Sketches.Count == 0 && SourceVisits.Count == 0 && Entries.Count == 0;
     }
 
     public sealed class Analytics : IAnalytics
@@ -37,13 +47,70 @@ namespace Foras_Khadra.Services
         private ConcurrentDictionary<(DateOnly, string, string?), int> _events = new();
         private ConcurrentDictionary<(DateOnly, int), int> _opportunityViews = new();
 
-        public void PageView(string normalizedPath, string culture, string source, int? opportunityId)
+        // ===== الزيارات والزوار الفريدون (خطة النمو 0.1) =====
+        /// <summary>انقطاع 30 دقيقة ينهي الزيارة — التعريف نفسه في Google Analytics وSimilarweb.</summary>
+        public static readonly TimeSpan VisitGap = TimeSpan.FromMinutes(30);
+        /// <summary>سقف الزوار النشطين في الذاكرة؛ عند الامتلاء لا تُعدّ زيارات جديدة (تحفّظ ضد السيل).</summary>
+        public const int MaxLiveVisitors = 100_000;
+
+        private readonly ConcurrentDictionary<ulong, long> _lastSeen = new();
+        private ConcurrentDictionary<DateOnly, int> _visits = new();
+        private ConcurrentDictionary<(DateOnly, string), int> _sourceVisits = new();
+        private ConcurrentDictionary<(DateOnly, string, string), int> _entries = new();
+        private Dictionary<DateOnly, byte[]> _sketches = new();
+        private readonly object _sketchLock = new();
+
+        public void PageView(string normalizedPath, string culture, string source, int? opportunityId, ulong? visitor = null) =>
+            PageView(normalizedPath, culture, source, opportunityId, visitor, DateTime.Now);
+
+        /// <summary>بوقت معطى — للاختبار.</summary>
+        public void PageView(string normalizedPath, string culture, string source, int? opportunityId, ulong? visitor, DateTime now)
         {
-            var day = DateOnly.FromDateTime(DateTime.Now);
-            Bump(_views, (day, normalizedPath, CultureRouting.Normalize(culture)));
+            var day = DateOnly.FromDateTime(now);
+            culture = CultureRouting.Normalize(culture);
+            Bump(_views, (day, normalizedPath, culture));
             if (source != "internal") Bump(_sources, (day, source));
             if (opportunityId is > 0) Bump(_opportunityViews, (day, opportunityId.Value));
+            if (visitor is not ulong v) return;
+
+            lock (_sketchLock)
+            {
+                if (!_sketches.TryGetValue(day, out var sketch)) _sketches[day] = sketch = HyperLogLog.Empty();
+                HyperLogLog.Add(sketch, v);
+            }
+            if (!StartsVisit(v, now)) return;
+            Bump(_visits, day);
+            // زيارة تبدأ بنقرة داخلية (عودة إلى تبويب قديم بعد انقطاع) لا مصدر خارجي لها → مباشر
+            Bump(_sourceVisits, (day, source == "internal" ? "direct" : source));
+            Bump(_entries, (day, normalizedPath, culture));
         }
+
+        /// <summary>أول مشاهدة للزائر، أو أول مشاهدة بعد انقطاع 30 دقيقة.</summary>
+        private bool StartsVisit(ulong visitor, DateTime now)
+        {
+            var ticks = now.Ticks;
+            if (_lastSeen.TryGetValue(visitor, out var last))
+            {
+                _lastSeen[visitor] = ticks;
+                return ticks - last > VisitGap.Ticks;
+            }
+            if (_lastSeen.Count >= MaxLiveVisitors)
+            {
+                ForgetIdleVisitors(now);
+                if (_lastSeen.Count >= MaxLiveVisitors) return false;
+            }
+            return _lastSeen.TryAdd(visitor, ticks); // طلبان متزامنان من الزائر نفسه: واحد فقط يبدأ الزيارة
+        }
+
+        /// <summary>ينسى من انقطع أكثر من 30 دقيقة (زيارته انتهت؛ عودته زيارة جديدة على أي حال). يُستدعى مع كل تفريغ.</summary>
+        public void ForgetIdleVisitors(DateTime now)
+        {
+            var cutoff = now.Ticks - VisitGap.Ticks;
+            foreach (var kv in _lastSeen)
+                if (kv.Value < cutoff) _lastSeen.TryRemove(kv);
+        }
+
+        public int LiveVisitors => _lastSeen.Count;
 
         public void Event(string name, string? label = null)
         {
@@ -61,11 +128,27 @@ namespace Foras_Khadra.Services
             var sources = Interlocked.Exchange(ref _sources, new ConcurrentDictionary<(DateOnly, string), int>());
             var events = Interlocked.Exchange(ref _events, new ConcurrentDictionary<(DateOnly, string, string?), int>());
             var opp = Interlocked.Exchange(ref _opportunityViews, new ConcurrentDictionary<(DateOnly, int), int>());
+            var visits = Interlocked.Exchange(ref _visits, new ConcurrentDictionary<DateOnly, int>());
+            var sourceVisits = Interlocked.Exchange(ref _sourceVisits, new ConcurrentDictionary<(DateOnly, string), int>());
+            var entries = Interlocked.Exchange(ref _entries, new ConcurrentDictionary<(DateOnly, string, string), int>());
+            Dictionary<DateOnly, byte[]> sketches;
+            lock (_sketchLock)
+            {
+                sketches = _sketches;
+                _sketches = new Dictionary<DateOnly, byte[]>();
+            }
+            ForgetIdleVisitors(DateTime.Now);
             return new AnalyticsSnapshot(
                 views.ToDictionary(kv => (kv.Key.Item1, kv.Key.Item2, kv.Key.Item3), kv => kv.Value),
                 sources.ToDictionary(kv => (kv.Key.Item1, kv.Key.Item2), kv => kv.Value),
                 events.ToDictionary(kv => (kv.Key.Item1, kv.Key.Item2, kv.Key.Item3), kv => kv.Value),
-                opp.ToDictionary(kv => (kv.Key.Item1, kv.Key.Item2), kv => kv.Value));
+                opp.ToDictionary(kv => (kv.Key.Item1, kv.Key.Item2), kv => kv.Value))
+            {
+                Visits = visits.ToDictionary(kv => kv.Key, kv => kv.Value),
+                Sketches = sketches,
+                SourceVisits = sourceVisits.ToDictionary(kv => (kv.Key.Item1, kv.Key.Item2), kv => kv.Value),
+                Entries = entries.ToDictionary(kv => (kv.Key.Item1, kv.Key.Item2, kv.Key.Item3), kv => kv.Value)
+            };
         }
 
         private static void Bump<TKey>(ConcurrentDictionary<TKey, int> bucket, TKey key) where TKey : notnull
@@ -86,22 +169,54 @@ namespace Foras_Khadra.Services
                 .Concat(snap.Sources.Keys.Select(k => k.Day))
                 .Concat(snap.Events.Keys.Select(k => k.Day))
                 .Concat(snap.OpportunityViews.Keys.Select(k => k.Day))
+                .Concat(snap.Visits.Keys)
+                .Concat(snap.Sketches.Keys)
+                .Concat(snap.SourceVisits.Keys.Select(k => k.Day))
+                .Concat(snap.Entries.Keys.Select(k => k.Day))
                 .Distinct().ToList();
 
-            var views = await db.PageViewDailyStats.Where(r => days.Contains(r.Day)).ToListAsync(ct);
-            foreach (var (key, n) in snap.Views)
+            // المشاهدات وصفحات الدخول في الصف نفسه (يوم، مسار، لغة)
+            var views = (await db.PageViewDailyStats.Where(r => days.Contains(r.Day)).ToListAsync(ct))
+                .ToDictionary(r => (r.Day, r.Path, r.Culture));
+            PageViewDailyStat ViewRow((DateOnly Day, string Path, string Culture) key)
             {
-                var row = views.FirstOrDefault(r => r.Day == key.Day && r.Path == key.Path && r.Culture == key.Culture);
-                if (row != null) row.Views += n;
-                else db.PageViewDailyStats.Add(new PageViewDailyStat { Day = key.Day, Path = key.Path, Culture = key.Culture, Views = n });
+                if (views.TryGetValue(key, out var row)) return row;
+                row = new PageViewDailyStat { Day = key.Day, Path = key.Path, Culture = key.Culture };
+                db.PageViewDailyStats.Add(row);
+                return views[key] = row;
             }
+            foreach (var (key, n) in snap.Views) ViewRow(key).Views += n;
+            foreach (var (key, n) in snap.Entries) ViewRow(key).Entries += n;
 
-            var sources = await db.TrafficSourceDailyStats.Where(r => days.Contains(r.Day)).ToListAsync(ct);
-            foreach (var (key, n) in snap.Sources)
+            // مشاهدات المصدر وزياراته في الصف نفسه (يوم، مصدر)
+            var sources = (await db.TrafficSourceDailyStats.Where(r => days.Contains(r.Day)).ToListAsync(ct))
+                .ToDictionary(r => (r.Day, r.Source));
+            TrafficSourceDailyStat SourceRow((DateOnly Day, string Source) key)
             {
-                var row = sources.FirstOrDefault(r => r.Day == key.Day && r.Source == key.Source);
-                if (row != null) row.Views += n;
-                else db.TrafficSourceDailyStats.Add(new TrafficSourceDailyStat { Day = key.Day, Source = key.Source, Views = n });
+                if (sources.TryGetValue(key, out var row)) return row;
+                row = new TrafficSourceDailyStat { Day = key.Day, Source = key.Source };
+                db.TrafficSourceDailyStats.Add(row);
+                return sources[key] = row;
+            }
+            foreach (var (key, n) in snap.Sources) SourceRow(key).Views += n;
+            foreach (var (key, n) in snap.SourceVisits) SourceRow(key).Visits += n;
+
+            // زيارات اليوم وزواره الفريدون: الخانات تُدمج مع ما كُتب سابقًا (إعادة التشغيل لا تضيّع زوار الصباح)
+            if (snap.Visits.Count > 0 || snap.Sketches.Count > 0)
+            {
+                var visitorDays = snap.Visits.Keys.Concat(snap.Sketches.Keys).Distinct().ToList();
+                var visitors = await db.VisitorDailyStats.Where(r => visitorDays.Contains(r.Day)).ToListAsync(ct);
+                foreach (var day in visitorDays)
+                {
+                    var row = visitors.FirstOrDefault(r => r.Day == day);
+                    if (row == null) db.VisitorDailyStats.Add(row = new VisitorDailyStat { Day = day });
+                    if (snap.Visits.TryGetValue(day, out var n)) row.Visits += n;
+                    if (snap.Sketches.TryGetValue(day, out var sketch))
+                    {
+                        row.Sketch = HyperLogLog.Merge(row.Sketch, sketch);
+                        row.Visitors = HyperLogLog.Estimate(row.Sketch);
+                    }
+                }
             }
 
             var events = await db.SiteEventDailyStats.Where(r => days.Contains(r.Day)).ToListAsync(ct);
@@ -137,6 +252,7 @@ namespace Foras_Khadra.Services
             var n = await db.PageViewDailyStats.Where(r => r.Day < cutoff).ExecuteDeleteAsync(ct);
             n += await db.TrafficSourceDailyStats.Where(r => r.Day < cutoff).ExecuteDeleteAsync(ct);
             n += await db.SiteEventDailyStats.Where(r => r.Day < cutoff).ExecuteDeleteAsync(ct);
+            n += await db.VisitorDailyStats.Where(r => r.Day < cutoff).ExecuteDeleteAsync(ct);
             return n;
         }
     }
@@ -211,6 +327,9 @@ namespace Foras_Khadra.Services
             var analytics = app.ApplicationServices.GetRequiredService<IAnalytics>();
             var log = app.ApplicationServices.GetRequiredService<ILoggerFactory>().CreateLogger("Foras_Khadra.Analytics");
             var gate = new AnalyticsGate(); // عدّادات بالذاكرة ليوم واحد؛ لا يُخزَّن IP في قاعدة البيانات
+            // بصمة الزائر لعدّ الزيارات والزوار الفريدين (خطة النمو 0.1) — في الذاكرة فقط
+            var env = app.ApplicationServices.GetRequiredService<IWebHostEnvironment>();
+            var visitorKey = VisitorKey.Load(Path.Combine(env.ContentRootPath, "App_Data", "visitor-key.bin"), log);
             return app.Use(async (context, next) =>
             {
                 await next();
@@ -239,7 +358,7 @@ namespace Foras_Khadra.Services
 
                 var (path, opportunityId) = AnalyticsRules.Normalize(request.Path.Value, request.Query);
                 var culture = CultureRouting.FromPath(request.Path.Value) ?? CultureRouting.Default;
-                analytics.PageView(path, culture, AnalyticsRules.SourceOf(request), opportunityId);
+                analytics.PageView(path, culture, AnalyticsRules.SourceOf(request), opportunityId, visitorKey.For(ip, userAgent));
             });
         }
     }

@@ -72,6 +72,20 @@ namespace Foras_Khadra.Controllers
             }) ?? new List<(string Slug, DateTime Updated)>();
             foreach (var (slug, updated) in landing)
                 Add($"/opportunities/{slug}", updated, "weekly", "0.8");
+            // خطة النمو 0.4: «تنتهي قريبًا»، الأدلة، وصفحة الأثر — محتوى دائم لم يكن معلنًا لمحركات البحث
+            Add("/opportunities/closing-soon", null, "daily", "0.8");
+            var guides = await _context.ApplicationGuides.AsNoTracking()
+                .Where(g => g.IsPublished)
+                .OrderBy(g => g.SortOrder)
+                .Select(g => new { g.Slug, g.UpdatedAt })
+                .ToListAsync();
+            if (guides.Count > 0)
+            {
+                Add("/guides", guides.Max(g => g.UpdatedAt), "weekly", "0.8");
+                foreach (var g in guides)
+                    Add($"/guides/{g.Slug}", g.UpdatedAt, "monthly", "0.8");
+            }
+            Add("/impact", null, "weekly", "0.5");
             Add("/Home/Articles", null, "weekly", "0.7");
             Add("/Home/News", null, "weekly", "0.7");
             Add("/Home/OrganizationsMap", null, "weekly", "0.6");
@@ -87,11 +101,13 @@ namespace Foras_Khadra.Controllers
                 .AsNoTracking()
                 .Where(o => o.Status == OpportunityStatus.Published)
                 .OrderByDescending(o => o.PublishDate)
-                .Select(o => new { o.Id, o.TitleAr, o.PublishDate })
+                .Select(o => new { o.Id, o.TitleAr, o.PublishDate, o.UpdatedAt })
                 .ToListAsync();
 
+            // lastmod = آخر تعديل إن وُجد (تصحيح موعد، تحديث شروط)، وإلا تاريخ النشر
             foreach (var o in opportunities)
-                Add(Url.Action("Details", "Opportunity", new { id = o.Id, slug = SlugHelper.Make(o.TitleAr) })!, o.PublishDate, "weekly", "0.8");
+                Add(Url.Action("Details", "Opportunity", new { id = o.Id, slug = SlugHelper.Make(o.TitleAr) })!,
+                    o.UpdatedAt.HasValue && o.UpdatedAt.Value > o.PublishDate ? o.UpdatedAt.Value : o.PublishDate, "weekly", "0.8");
 
             var articles = await _context.Articles
                 .AsNoTracking()
@@ -126,6 +142,11 @@ namespace Foras_Khadra.Controllers
                 new XElement(ns + "urlset", new XAttribute(XNamespace.Xmlns + "xhtml", xhtml), urls));
             return Content(document.Declaration + document.ToString(), "application/xml", Encoding.UTF8);
         }
+
+        /// <summary>ملف مفتاح IndexNow: المحركات تقرؤه لتتأكد أن الإبلاغ صادر عن الموقع نفسه (خطة النمو 0.2).</summary>
+        [Route("indexnow-key.txt")]
+        public IActionResult IndexNowKey([FromServices] Foras_Khadra.Services.IIndexNowSubmitter indexNow) =>
+            Content(indexNow.Key, "text/plain", Encoding.UTF8);
 
         [Route("robots.txt")]
         [ResponseCache(Duration = 86400)]

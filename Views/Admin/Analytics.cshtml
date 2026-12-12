@@ -5,6 +5,17 @@
     var k = Model.Kpi;
     var maxDay = Model.PerDay.Count == 0 ? 1 : Math.Max(1, Model.PerDay.Max(d => d.Views));
     var maxOppDay = k.OpportunitiesPerDay.Count == 0 ? 1 : Math.Max(1, k.OpportunitiesPerDay.Max(d => d.Count));
+    var maxVisitDay = Model.VisitsPerDay.Count == 0 ? 1 : Math.Max(1, Model.VisitsPerDay.Max(d => d.Visits));
+    var goal = Foras_Khadra.Models.AnalyticsVM.MonthlyVisitsGoal;
+    // قياس الزيارات أحدث من 30 يومًا: معدل الأيام الكاملة × 30 = تقدير الشهر (AnalyticsVM.ProjectMonthlyVisits)
+    var projected30 = Model.ProjectedMonthlyVisits;
+    var goalPercent = Math.Min(100, (int)((long)projected30 * 100 / goal));
+    var goalPercentText = goalPercent == 0 && projected30 > 0 ? "أقل من 1%" : goalPercent + "%";
+    // مقارنة الزيارات بالمدة السابقة فقط حين كانت المدة السابقة مقيسة كلها
+    var visitsDelta = Model.VisitsTrackedSince.HasValue && Model.VisitsTrackedSince.Value <= Model.From.AddDays(-Model.Days)
+        ? Delta(Model.Visits, Model.PreviousVisits) : "";
+    string DaysAr(int n) => n == 1 ? "يوم واحد" : n == 2 ? "يومين" : n <= 10 ? n + " أيام" : n + " يومًا";
+    string Per(int a, int b) => b == 0 ? "—" : D1((double)a / b);
     string N(int n) => n.ToString("N0", System.Globalization.CultureInfo.InvariantCulture);
     string D1(double v) => v.ToString("0.0", System.Globalization.CultureInfo.InvariantCulture);
     string Delta(int now, int before) => before == 0 ? "" : $"{(now >= before ? "+" : "")}{(now - before) * 100 / before}% عن المدة السابقة";
@@ -27,17 +38,62 @@
         <div class="d-flex gap-2">
             @foreach (var d in new[] { 7, 30, 90 })
             {
-                <a asp-controller="Admin" asp-action="Analytics" asp-route-days="@d" class="btn @(Model.Days == d ? "btn-primary" : "btn-outline-primary")">@d يومًا</a>
+                <a asp-controller="Admin" asp-action="Analytics" asp-route-days="@d" class="btn @(Model.Days == d ? "btn-primary" : "btn-outline-primary")">@DaysAr(d)</a>
             }
             <a asp-controller="Admin" asp-action="Dashboard" class="btn btn-outline-secondary">لوحة التحكم</a>
         </div>
     </div>
     <p class="text-muted small">بلا كوكيز ولا عناوين IP: مشاهدات الصفحات العامة فقط (الزاحفات والمديرون لا يُعدّون)، تُكتب كل دقيقة كصفوف يومية وتُحفظ 400 يومًا. المصدر = أول صفحة في الزيارة (الإحالة الخارجية أو utm أو التطبيق). التسجيلات والفرص والمراجعة والمنظمات تُقرأ من جداولها مباشرة.</p>
 
+    @* خطة النمو 0.1: الزيارات والزوار الفريدون — مقياس هدف 500 ألف زيارة شهريًا *@
+    <h5 class="mb-2">الهدف: @N(goal) زيارة شهريًا <small class="text-muted fs-6">— الزيارة = تصفح متصل بلا انقطاع 30 دقيقة (تعريف Google Analytics)</small></h5>
+    @if (Model.VisitsTrackedSince == null)
+    {
+        <div class="alert alert-info">عدّ الزيارات والزوار الفريدين يبدأ مع أول زيارة بعد نشر هذه النسخة؛ الأرقام تظهر هنا خلال دقائق.</div>
+    }
+    else
+    {
+        <div class="row g-3 mb-2">
+            <div class="col-6 col-md-3"><div class="card h-100 border-success"><div class="card-body">
+                <div class="text-muted small">زيارات آخر 30 يومًا</div>
+                <div class="fs-3 fw-bold">@N(Model.Visits30)</div>
+                <div class="progress my-1" style="height:8px;" role="progressbar" aria-valuenow="@goalPercent" aria-valuemin="0" aria-valuemax="100" aria-label="نسبة بلوغ الهدف">
+                    <div class="progress-bar bg-success" style="width:@goalPercent%"></div>
+                </div>
+                <div class="small text-muted">
+                    @if (!Model.VisitsCoverMonth)
+                    {
+                        <span>القياس منذ @DaysAr(Model.VisitDays30)؛ بهذا المعدل ≈ @N(projected30) في الشهر (@goalPercentText من الهدف)</span>
+                    }
+                    else
+                    {
+                        <span>@goalPercentText من الهدف</span>
+                    }
+                </div>
+            </div></div></div>
+            <div class="col-6 col-md-3"><div class="card h-100"><div class="card-body">
+                <div class="text-muted small">زوار فريدون في آخر 30 يومًا</div>
+                <div class="fs-3 fw-bold">@N(Model.Visitors30)</div>
+                <div class="small text-muted">تقدير (±2%) بلا كوكيز؛ من زار عدة أيام يُعدّ مرة · @Per(Model.Visits30, Model.Visitors30) زيارة لكل زائر</div>
+            </div></div></div>
+            <div class="col-6 col-md-3"><div class="card h-100"><div class="card-body">
+                <div class="text-muted small">زيارات المدة (@DaysAr(Model.Days))</div>
+                <div class="fs-3 fw-bold">@N(Model.Visits)</div>
+                <div class="small text-muted">@(visitsDelta == "" ? "" : visitsDelta + " · ")زوار فريدون: @N(Model.Visitors)</div>
+            </div></div></div>
+            <div class="col-6 col-md-3"><div class="card h-100"><div class="card-body">
+                <div class="text-muted small">صفحات في الزيارة</div>
+                <div class="fs-3 fw-bold">@Per(Model.VisitRatioViews, Model.VisitRatioVisits)</div>
+                <div class="small text-muted">في الأيام المقيسة: مشاهدات @N(Model.VisitRatioViews) ÷ زيارات @N(Model.VisitRatioVisits)</div>
+            </div></div></div>
+        </div>
+        <p class="text-muted small mb-4">القياس بدأ في @Model.VisitsTrackedSince.Value.ToString("yyyy-MM-dd"). بصمة الزائر (عنوانه مع متصفحه، مشفَّرة) تبقى في الذاكرة 30 دقيقة ولا تُكتب في أي جدول؛ المحفوظ خانات عدّ لا يُستخرج منها زائر.</p>
+    }
+
     <h5 class="mb-2">لوحة المؤشرات <small class="text-muted fs-6">— أهداف عمليات المحتوى (المرحلة 5): @KpiSnapshot.OpportunitiesPerDayTarget فرصة/يوم، مراجعة خلال @KpiSnapshot.ReviewHoursTarget ساعة، مقال أو دليل أسبوعيًا</small></h5>
     <div class="row g-3 mb-3">
         <div class="col-6 col-md-3"><div class="card h-100"><div class="card-body">
-            <div class="text-muted small">الزيارات (مشاهدات الصفحات)</div>
+            <div class="text-muted small">مشاهدات الصفحات</div>
             <div class="fs-3 fw-bold">@N(Model.TotalViews)</div>
             <div class="small text-muted">@Delta(Model.TotalViews, Model.PreviousTotalViews)</div>
         </div></div></div>
@@ -64,7 +120,7 @@
         <div class="col-6 col-md-3"><div class="card h-100"><div class="card-body">
             <div class="text-muted small">فرص/يوم</div>
             <div class="fs-3 fw-bold">@D1(k.OpportunitiesPerDayAverage) <span class="badge @Target(k.MeetsOpportunitiesTarget) fs-6 align-middle">الهدف @KpiSnapshot.OpportunitiesPerDayTarget</span></div>
-            <div class="small text-muted">@N(k.OpportunitiesPublished) فرصة نُشرت في @k.Days يومًا</div>
+            <div class="small text-muted">@N(k.OpportunitiesPublished) فرصة نُشرت في @DaysAr(k.Days)</div>
         </div></div></div>
         <div class="col-6 col-md-3"><div class="card h-100"><div class="card-body">
             <div class="text-muted small">زمن المراجعة (الوسيط)</div>
@@ -101,6 +157,18 @@
                             </div>
                         }
                     </div>
+                    @if (Model.Visits > 0)
+                    {
+                        <h6 class="mt-3 mb-1">الزيارات يومًا بيوم</h6>
+                        <div class="d-flex align-items-end gap-1" style="height:90px;">
+                            @foreach (var (day, visits, visitors) in Model.VisitsPerDay)
+                            {
+                                <div class="flex-fill text-center" title="@day.ToString("yyyy-MM-dd"): @N(visits) زيارة، @N(visitors) زائر فريد">
+                                    <div style="background:#42BFDD;border-radius:4px 4px 0 0;height:@(Math.Max(2, visits * 80 / maxVisitDay))px;"></div>
+                                </div>
+                            }
+                        </div>
+                    }
                     <div class="small text-muted mt-2">
                         اللغات:
                         @foreach (var kv in Model.ByCulture.OrderByDescending(x => x.Value))
@@ -149,12 +217,53 @@
         <div class="col-lg-6">
             <div class="card h-100"><div class="card-body">
                 <h5 class="card-title">مصادر الزيارات</h5>
-                <table class="table table-sm mb-0"><tbody>
-                @foreach (var (source, views) in Model.TopSources)
+                <table class="table table-sm mb-0"><thead><tr><th>المصدر</th><th>مشاهدات</th><th>زيارات</th></tr></thead><tbody>
+                @foreach (var (source, views, visits) in Model.TopSources)
                 {
-                    <tr><td dir="ltr" style="text-align:left;">@source</td><td class="text-nowrap">@N(views)</td></tr>
+                    <tr><td dir="ltr" style="text-align:left;">@source</td><td class="text-nowrap">@N(views)</td><td class="text-nowrap">@N(visits)</td></tr>
                 }
-                @if (!Model.TopSources.Any()) { <tr><td class="text-muted">لا بيانات بعد.</td></tr> }
+                @if (!Model.TopSources.Any()) { <tr><td class="text-muted" colspan="3">لا بيانات بعد.</td></tr> }
+                </tbody></table>
+                <div class="small text-muted mt-2">روابط المشاركة تظهر باسم utm:share-whatsapp وما شابه؛ قناة تيليجرام باسم utm:telegram.</div>
+            </div></div>
+        </div>
+    </div>
+
+    <div class="row g-3 mb-4">
+        <div class="col-lg-6">
+            <div class="card h-100"><div class="card-body">
+                <h5 class="card-title">صفحات الدخول <small class="text-muted">— أول صفحة في الزيارة</small></h5>
+                <table class="table table-sm mb-0"><tbody>
+                @foreach (var (path, entries) in Model.TopEntries)
+                {
+                    <tr><td class="text-break" dir="ltr" style="text-align:left;">@path</td><td class="text-nowrap">@N(entries)</td></tr>
+                }
+                @if (!Model.TopEntries.Any()) { <tr><td class="text-muted">لا بيانات بعد.</td></tr> }
+                </tbody></table>
+            </div></div>
+        </div>
+        <div class="col-lg-3">
+            <div class="card h-100"><div class="card-body">
+                <h5 class="card-title">نقرات المشاركة</h5>
+                <table class="table table-sm mb-0"><tbody>
+                @foreach (var (network, count) in Model.ShareClicks)
+                {
+                    <tr><td dir="ltr" style="text-align:left;">@network</td><td class="text-nowrap">@N(count)</td></tr>
+                }
+                @if (!Model.ShareClicks.Any()) { <tr><td class="text-muted">لا نقرات بعد.</td></tr> }
+                </tbody></table>
+            </div></div>
+        </div>
+        <div class="col-lg-3">
+            <div class="card h-100"><div class="card-body">
+                <h5 class="card-title">قمع البوصلة</h5>
+                <table class="table table-sm mb-0"><tbody>
+                    <tr><td>فتحوا البوصلة</td><td class="text-nowrap">@N(k.CompassStarts)</td></tr>
+                    @foreach (var step in new[] { "1", "2", "3" })
+                    {
+                        <tr><td>أكملوا الخطوة @step</td><td class="text-nowrap">@N(Model.CompassSteps.TryGetValue(step, out var c) ? c : 0)</td></tr>
+                    }
+                    <tr><td>وصلوا إلى النتيجة</td><td class="text-nowrap">@N(k.CompassResults)</td></tr>
                 </tbody></table>
             </div></div>
         </div>

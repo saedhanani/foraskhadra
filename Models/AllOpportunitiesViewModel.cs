@@ -18,6 +18,11 @@ namespace Foras_Khadra.Models
         public int Page { get; set; } = 1;
         public int PageSize { get; set; } = 12;
         public int TotalCount { get; set; }
+        /// <summary>
+        /// حين يعيد البحث مع الفلاتر صفرًا: عدد نتائج العبارة نفسها بلا أي فلتر (خطة النمو 0.9).
+        /// أكبر من صفر = الصفر سببه الفلاتر لا العبارة، فتعرض الصفحة رابط «اعرضها بلا فلاتر».
+        /// </summary>
+        public int SearchOnlyCount { get; set; }
         public int TotalPages => Math.Max(1, (int)Math.Ceiling(TotalCount / (double)PageSize));
 
         // المرحلة 2.1/2.2: الاستعلام كما جاء، والقيم المفهومة منه، وصفحة النوع إن كانت هذه صفحة نوع، وخيارات الفلاتر

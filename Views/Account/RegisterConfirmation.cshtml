@@ -38,7 +38,9 @@
         }
         else
         {
-            <a asp-controller="Home" asp-action="AllOpportunities" class="btn auth-btn w-100 mt-4">@T("تصفح الفرص", "Browse opportunities", "Parcourir les opportunités")</a>
+            @* خطة النمو 0.8: التسجيل صار بريدًا وكلمة مرور فقط؛ البوصلة تجمع البلد والمؤهل والهدف وتعرض ما يناسبه *@
+            <a asp-controller="Compass" asp-action="Me" class="btn auth-btn w-100 mt-4"><i class="bi bi-compass" aria-hidden="true"></i> @T("أجب عن 3 أسئلة قصيرة لنعرض ما أنت مؤهل له", "Answer 3 short questions to see what you qualify for", "Répondez à 3 questions pour voir ce à quoi vous êtes éligible")</a>
+            <a asp-controller="Home" asp-action="AllOpportunities" class="btn w-100 mt-2" style="border:1px solid #1B6B23;color:#1B6B23;border-radius:10px;">@T("تصفح الفرص", "Browse opportunities", "Parcourir les opportunités")</a>
         }
         <form asp-controller="Account" asp-action="ResendConfirmation" method="post" class="mt-2">
             <input type="hidden" name="returnUrl" value="@returnUrl" />

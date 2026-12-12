@@ -272,7 +272,7 @@ namespace Foras_Khadra.Controllers
         [HttpGet("/{culture:culture}/opportunities/{type}")]
         [HttpGet("/opportunities/{type}", Order = 1)]
         [Microsoft.AspNetCore.RateLimiting.EnableRateLimiting("search")]
-        public async Task<IActionResult> ByType(string type, [FromQuery] OpportunityQuery q)
+        public async Task<IActionResult> ByType(string type, [FromQuery] OpportunityQuery q, [FromServices] IAnalytics analytics)
         {
             var page = OpportunityTypePages.BySlug(type);
             if (page == null)
@@ -288,13 +288,16 @@ namespace Foras_Khadra.Controllers
                 vm.ExtraFilter = OpportunityFilter.Parse(q, all);
                 vm.LandingIndexable = landing.IsIndexable(await LandingPage.OpenCountAsync(_context, landing, all, DateTime.Now),
                     System.Globalization.CultureInfo.CurrentUICulture.TwoLetterISOLanguageName);
+                TrackSearch(analytics, vm);
                 return View("AllOpportunities", vm);
             }
             if (!string.Equals(type, page.Slug, StringComparison.Ordinal))
                 return RedirectToActionPermanent(nameof(ByType), new { type = page.Slug, page = q.Page > 1 ? q.Page : (int?)null }); // الأسماء القديمة والأحرف الكبيرة → الرابط القانوني
             q.Type = new List<string> { page.Type.ToString() };
             var typeVm = await BuildListAsync(q, page);
-            return IsPastEnd(q.Page, typeVm) ? NotFound() : View("AllOpportunities", typeVm);
+            if (IsPastEnd(q.Page, typeVm)) return NotFound();
+            TrackSearch(analytics, typeVm);
+            return View("AllOpportunities", typeVm);
         }
 
         /// <summary>
@@ -316,13 +319,20 @@ namespace Foras_Khadra.Controllers
             var vm = await BuildListAsync(q, null, countries, parsed);
             if (IsPastEnd(q.Page, vm)) return NotFound();
 
-            // تحليلات: عدد عمليات البحث، والبحث بصفر نتائج مع العبارة (ما يطلبه الزوار ولا نملكه)
-            if (parsed.Search.Length > 0)
-            {
-                analytics.Event("search");
-                if (vm.TotalCount == 0) analytics.Event("search.zero", parsed.Search);
-            }
+            TrackSearch(analytics, vm);
             return View(vm);
+        }
+
+        /// <summary>
+        /// تحليلات البحث: عدد العمليات، والبحث بصفر نتائج مع العبارة (ما يطلبه الزوار ولا نملكه).
+        /// صفر سببه الفلاتر (العبارة وحدها تجد نتائج) يُسجَّل باسم آخر فلا يظهر في قائمة «ما لا نملكه».
+        /// </summary>
+        private static void TrackSearch(IAnalytics analytics, AllOpportunitiesViewModel vm)
+        {
+            if (vm.Filter.Search.Length == 0) return;
+            analytics.Event("search");
+            if (vm.TotalCount > 0) return;
+            analytics.Event(vm.SearchOnlyCount > 0 ? "search.zero.filtered" : "search.zero", vm.Filter.Search);
         }
 
         private Task<List<Country>> CountriesAsync() => _context.Countries.AsNoTracking().ToListAsync();
@@ -335,6 +345,10 @@ namespace Foras_Khadra.Controllers
 
             var query = OpportunityFilter.Apply(_context.Opportunities.Include(o => o.AvailableCountries).AsNoTracking(), parsed, today);
             var totalCount = await query.CountAsync();
+            // خطة النمو 0.9: بحث + فلاتر = صفر → كم نتيجة للعبارة وحدها؟ (الصفحة تعرض رابطًا إليها بدل نهاية مسدودة)
+            var searchOnlyCount = totalCount == 0 && parsed.Search.Length > 0 && parsed.HasFiltersBesideSearch
+                ? await OpportunityFilter.Apply(_context.Opportunities.AsNoTracking(), new ParsedFilter { Search = parsed.Search }, today).CountAsync()
+                : 0;
             var page = Math.Clamp(q.Page, 1, 10000); // رقم سالب أو ضخم كان يصير OFFSET سالبًا → 500
             var items = await OpportunityFilter.Sort(query, parsed.Sort, today)
                 .Skip((page - 1) * OpportunitiesPageSize)
@@ -359,6 +373,7 @@ namespace Foras_Khadra.Controllers
                 Page = page,
                 PageSize = OpportunitiesPageSize,
                 TotalCount = totalCount,
+                SearchOnlyCount = searchOnlyCount,
                 Query = q,
                 Filter = parsed,
                 TypePage = typePage,

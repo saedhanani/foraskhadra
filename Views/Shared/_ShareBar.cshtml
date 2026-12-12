@@ -1,0 +1,41 @@
+@* أزرار مشاركة الفرصة (خطة النمو 0.6): واتساب وتيليجرام وفيسبوك ولينكدإن ونسخ الرابط، وزر المشاركة الأصلي للهاتف.
+   الروابط قصيرة (/o/{id}) وتحمل utm_source لكل شبكة؛ النقرات تُعدّ في site.js (share.click).
+   Model: (رقم الفرصة، العنوان، سطر الحقائق أو null، هل تُعرض بصيغة الدعوة «أرسلها لمن تناسبه») *@
+@using Foras_Khadra.Helpers
+@model (int Id, string Title, string? Facts, bool Prompt)
+@{
+    var lang = System.Globalization.CultureInfo.CurrentUICulture.TwoLetterISOLanguageName;
+    string T(string ar, string en, string fr) => lang == "en" ? en : lang == "fr" ? fr : ar;
+    var siteBase = $"{Context.Request.Scheme}://{Context.Request.Host}{Context.Request.PathBase}";
+    var links = ShareLinkBuilder.For(siteBase, lang, Model.Id, Model.Title, Model.Facts);
+}
+<div class="fk-share @(Model.Prompt ? "fk-share--prompt" : "")" role="group" aria-label="@T("شارك الفرصة", "Share this opportunity", "Partager cette opportunité")">
+    <span class="fk-share-label">
+        @(Model.Prompt
+            ? T("تعرف من تناسبه هذه الفرصة؟ أرسلها له:", "Know someone this fits? Send it to them:", "Vous connaissez quelqu'un à qui elle convient ? Envoyez-la :")
+            : T("شارك:", "Share:", "Partager :"))
+    </span>
+    <a class="fk-share-btn fk-share-wa" data-share="whatsapp" href="@links.WhatsApp" target="_blank" rel="noopener nofollow">
+        <i class="bi bi-whatsapp" aria-hidden="true"></i><span>@T("واتساب", "WhatsApp", "WhatsApp")</span>
+    </a>
+    <a class="fk-share-btn fk-share-tg" data-share="telegram" href="@links.Telegram" target="_blank" rel="noopener nofollow">
+        <i class="bi bi-telegram" aria-hidden="true"></i><span>@T("تيليجرام", "Telegram", "Telegram")</span>
+    </a>
+    <a class="fk-share-btn fk-share-fb" data-share="facebook" href="@links.Facebook" target="_blank" rel="noopener nofollow"
+       aria-label="@T("فيسبوك", "Facebook", "Facebook")" title="@T("فيسبوك", "Facebook", "Facebook")">
+        <i class="bi bi-facebook" aria-hidden="true"></i>
+    </a>
+    <a class="fk-share-btn fk-share-in" data-share="linkedin" href="@links.LinkedIn" target="_blank" rel="noopener nofollow"
+       aria-label="@T("لينكدإن", "LinkedIn", "LinkedIn")" title="@T("لينكدإن", "LinkedIn", "LinkedIn")">
+        <i class="bi bi-linkedin" aria-hidden="true"></i>
+    </a>
+    <button type="button" class="fk-share-btn" data-share="copy" data-url="@links.Copy"
+            data-done="@T("نُسخ الرابط", "Link copied", "Lien copié")">
+        <i class="bi bi-link-45deg" aria-hidden="true"></i><span>@T("نسخ الرابط", "Copy link", "Copier le lien")</span>
+    </button>
+    @* يظهر فقط حيث يدعم المتصفح المشاركة الأصلية (الهواتف غالبًا) — site.js يزيل hidden *@
+    <button type="button" class="fk-share-btn" data-share="native" hidden
+            data-url="@links.Native" data-title="@Model.Title" data-text="@links.Text">
+        <i class="bi bi-share" aria-hidden="true"></i><span>@T("المزيد", "More", "Plus")</span>
+    </button>
+</div>

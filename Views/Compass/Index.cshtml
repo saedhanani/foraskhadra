@@ -206,7 +206,16 @@
             const steps = Array.from(document.querySelectorAll('.cp-step'));
             const dots = Array.from(document.querySelectorAll('[data-step-dot]'));
             let current = @(ViewData.ModelState.IsValid ? 1 : 3);
+            // خطة النمو 0.10: أين يتوقف الزوار؟ نعدّ كل خطوة أُكملت مرة واحدة (للزائر الجديد فقط، كعدّاد compass.start)
+            const track = @((!Model.IsMember && !Model.IsEdit && ViewData.ModelState.IsValid) ? "true" : "false");
+            const sent = {};
+            function stepDone(n) {
+                if (!track || sent[n] || typeof fkSignal !== 'function') return;
+                sent[n] = true;
+                fkSignal('compass.step', n);
+            }
             function show(n) {
+                if (n > current) stepDone(current);
                 current = Math.min(3, Math.max(1, n));
                 steps.forEach(s => s.hidden = Number(s.dataset.step) !== current);
                 dots.forEach(d => d.classList.toggle('is-active', Number(d.dataset.stepDot) <= current));
@@ -214,6 +223,7 @@
             }
             document.querySelectorAll('[data-next]').forEach(b => b.addEventListener('click', () => show(current + 1)));
             document.querySelectorAll('[data-prev]').forEach(b => b.addEventListener('click', () => show(current - 1)));
+            document.getElementById('compassForm').addEventListener('submit', () => stepDone(3));
             // حدّ الاختيارات في مجموعات الرقائق
             document.querySelectorAll('.cp-chips[data-max]').forEach(group => {
                 const max = Number(group.dataset.max);

@@ -36,11 +36,18 @@ namespace Foras_Khadra.Tests.Integration
             return await db.Users.AsNoTracking().FirstOrDefaultAsync(u => u.Email == email);
         }
 
+        /// <summary>
+        /// قائمة الدول في إعدادات الحساب. صفحة التسجيل صارت بريدًا وكلمة مرور فقط (خطة النمو 0.8)، فلم تعد تعرض القائمة؛
+        /// النموذج القديم بدولته وجنسيته ما زال مقبولًا (الاختباران التاليان).
+        /// </summary>
         [Fact]
-        public async Task SignUpPage_ListsPalestineAsPalestine_AndCountryCodesAsValues()
+        public async Task CountryList_ListsPalestineAsPalestine_AndCountryCodesAsValues()
         {
-            // الصفحة ترمّز الحروف العربية (&#x641;…)، فنقارن بعد فكّ الترميز كما يعرضها المتصفح
-            var html = WebUtility.HtmlDecode(await (await _site.Client().GetAsync("/Account/RegisterUser")).Content.ReadAsStringAsync());
+            var email = Email("countrylist");
+            await _site.CreateUserAsync(email, "User");
+            var client = _site.Client();
+            await SiteFactory.LoginAsync(client, email, SiteFactory.Password);
+            var html = WebUtility.HtmlDecode(await (await client.GetAsync("/Account/ProfileSettings")).Content.ReadAsStringAsync());
 
             Assert.Contains("<option value=\"PS\">فلسطين</option>", html);
             Assert.Contains("<option value=\"DE\">ألمانيا</option>", html);

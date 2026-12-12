@@ -142,6 +142,9 @@ builder.Services.AddScoped<IOrgReachReport, OrgReachReport>();
 builder.Services.AddScoped<IBoostService, BoostService>();
 builder.Services.AddHttpClient(TelegramPoster.HttpClientName, c => c.Timeout = TimeSpan.FromSeconds(20));
 builder.Services.AddScoped<ITelegramPoster, TelegramPoster>();
+// خطة النمو 0.2: إبلاغ Bing ومحركات IndexNow بكل فرصة جديدة (الإنتاج فقط؛ المفتاح يُولَّد تلقائيًا)
+builder.Services.AddHttpClient(IndexNowSubmitter.HttpClientName, c => c.Timeout = TimeSpan.FromSeconds(20));
+builder.Services.AddScoped<IIndexNowSubmitter, IndexNowSubmitter>();
 // بوابة المنظمات: طلبات النشر بلا حساب + تقدير الأعضاء المؤهَّلين (مخزَّن ساعة)
 builder.Services.AddScoped<IPublishRequestService, PublishRequestService>();
 builder.Services.AddScoped<IAudienceEstimator, AudienceEstimator>();
@@ -169,6 +172,10 @@ builder.Services.AddHostedService<BackupHostedService>();
 builder.Services.AddCors(options => options.AddPolicy("public-api", policy =>
     policy.AllowAnyOrigin().WithMethods("GET").WithHeaders("Accept", "Accept-Language")));
 
+
+// خطة النمو 0.5: الحروف العربية (والفرنسية المشكولة) تُكتب في HTML كما هي بدل &#x645; — كل حرف كان 8 بايتات،
+// فالصفحة العربية أصغر بنحو الخُمس. الرموز الخطرة (< > & " ') تبقى مرمَّزة كما كانت.
+builder.Services.AddWebEncoders(o => o.TextEncoderSettings = new System.Text.Encodings.Web.TextEncoderSettings(System.Text.Unicode.UnicodeRanges.All));
 
 builder.Services
     // التحقق من رمز CSRF تلقائيًا في كل POST/PUT/DELETE (واجهة المنصة مستثناة بـ IgnoreAntiforgeryToken)
@@ -222,6 +229,9 @@ builder.Services.AddRateLimiter(options =>
         _ => new FixedWindowRateLimiterOptions { PermitLimit = 5, Window = TimeSpan.FromMinutes(10), QueueLimit = 0 }));
     options.AddPolicy("api", ctx => RateLimitPartition.GetFixedWindowLimiter(ClientKey(ctx),
         _ => new FixedWindowRateLimiterOptions { PermitLimit = 120, Window = TimeSpan.FromMinutes(1), QueueLimit = 0 }));
+    // عدّاد أحداث المتصفح (نقرات المشاركة، خطوات البوصلة): 60/دقيقة لكل IP
+    options.AddPolicy("signal", ctx => RateLimitPartition.GetFixedWindowLimiter("signal|" + ClientKey(ctx),
+        _ => new FixedWindowRateLimiterOptions { PermitLimit = 60, Window = TimeSpan.FromMinutes(1), QueueLimit = 0 }));
 });
 
 // ===== ضغط الاستجابات + فحص الصحة (/health يتحقق من الاتصال بقاعدة البيانات) =====
@@ -463,6 +473,9 @@ MapLocalized("program-details", "Programs/{slug:regex(^(?!(Index|Create|Edit|Del
 
 // بوابة روابط التقديم: /go/12 تتحقق من الرابط وتعدّ النقرة ثم تحوّل (OpportunityController.Go)؛ /en/go/12 يبقي صفحة الدخول بالإنجليزية
 MapLocalized("go", "go/{id:int}", new { controller = "Opportunity", action = "Go" });
+
+// رابط قصير للمشاركة: /o/12 → 301 إلى صفحة الفرصة بلغة الرابط مع الاستعلام (utm_source) — خطة النمو 0.6
+MapLocalized("short-opportunity", "o/{id:int}", new { controller = "Opportunity", action = "Short" });
 
 MapLocalized("default", "{controller=Home}/{action=Index}/{id?}");
 

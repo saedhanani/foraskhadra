@@ -48,7 +48,11 @@ namespace Foras_Khadra.Services
 
         private string StatePath => Path.Combine(_env.ContentRootPath, "App_Data", "telegram-state.json");
 
-        private sealed class State { public int LastOpportunityId { get; set; } public DateTime? LastPostedAt { get; set; } }
+        /// <summary>
+        /// LastPublishedAt = وقت نشر آخر فرصة أُرسلت. بالوقت لا بالرقم: مسودات المنصة تأخذ رقمها عند الإنشاء وتُنشر لاحقًا،
+        /// فالعلامة بالرقم كانت ستتخطى كل مسودة نُشرت بعد فرصة أحدث منها رقمًا.
+        /// </summary>
+        private sealed class State { public DateTime? LastPublishedAt { get; set; } public DateTime? LastPostedAt { get; set; } }
 
         public async Task<int> PostNewAsync(CancellationToken ct = default)
         {
@@ -56,18 +60,19 @@ namespace Foras_Khadra.Services
 
             var state = LoadState();
             var today = DateTime.Now.Date;
-            // أول تشغيل: لا نغرق القناة بالأرشيف — نبدأ من آخر فرصة حالية
-            if (state.LastOpportunityId == 0)
+            // أول تشغيل: لا نغرق القناة بالأرشيف — نبدأ مما يُنشر من الآن
+            if (state.LastPublishedAt == null)
             {
-                state.LastOpportunityId = await _db.Opportunities.Where(o => o.Status == OpportunityStatus.Published).Select(o => (int?)o.Id).MaxAsync(ct) ?? 0;
+                state.LastPublishedAt = DateTime.Now;
                 SaveState(state);
                 return 0;
             }
 
+            var since = state.LastPublishedAt.Value;
             var fresh = await _db.Opportunities.AsNoTracking()
-                .Where(o => o.Status == OpportunityStatus.Published && o.Id > state.LastOpportunityId
+                .Where(o => o.Status == OpportunityStatus.Published && o.PublishDate > since
                     && (o.DeadlineType != DeadlineType.SpecificDate || o.EndDate == null || o.EndDate >= today))
-                .OrderBy(o => o.Id)
+                .OrderBy(o => o.PublishDate)
                 .Take(MaxPerRun)
                 .ToListAsync(ct);
             if (fresh.Count == 0) return 0;
@@ -78,7 +83,7 @@ namespace Foras_Khadra.Services
             {
                 var ok = await SendAsync(client, Format(o), ct);
                 if (!ok) break; // نعيد المحاولة في الدورة القادمة من الفرصة نفسها
-                state.LastOpportunityId = o.Id;
+                state.LastPublishedAt = o.PublishDate;
                 state.LastPostedAt = DateTime.Now;
                 SaveState(state);
                 posted++;
@@ -100,8 +105,8 @@ namespace Foras_Khadra.Services
             if (o.ForWomenOnly) facts.Add("للنساء");
             var desc = Plain(o.DescriptionAr);
             if (desc.Length > 220) desc = desc[..217].TrimEnd() + "…";
-            var slug = Uri.EscapeDataString(SlugHelper.Make(o.TitleAr));
-            var url = $"{SiteUrl}/Opportunity/Details/{o.Id}/{slug}?utm_source=telegram";
+            // الرابط القصير (خطة النمو 0.6): يحوّل إلى صفحة الفرصة ويبقي utm_source
+            var url = ShareLinkBuilder.ShortUrl(SiteUrl, "ar", o.Id, "telegram");
 
             var sb = new System.Text.StringBuilder();
             sb.Append("🟢 <b>").Append(Esc(type)).Append("</b>\n");

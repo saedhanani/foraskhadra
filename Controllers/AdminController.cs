@@ -103,6 +103,20 @@ namespace Foras_Khadra.Controllers
             var oppStats = await _context.OpportunityDailyStats.AsNoTracking().Where(r => r.Day >= from && r.Day <= to).ToListAsync();
             var previous = await _context.PageViewDailyStats.AsNoTracking().Where(r => r.Day >= previousFrom && r.Day < from).SumAsync(r => (int?)r.Views) ?? 0;
 
+            // الزيارات والزوار الفريدون (خطة النمو 0.1): المدة المختارة + آخر 30 يومًا (ما يُقارن بهدف 500 ألف)
+            var monthFrom = to.AddDays(-29);
+            var visitFrom = previousFrom < monthFrom ? previousFrom : monthFrom;
+            var visitRows = await _context.VisitorDailyStats.AsNoTracking().Where(r => r.Day >= visitFrom && r.Day <= to).ToListAsync();
+            var visitsInRange = visitRows.Where(r => r.Day >= from).ToList();
+            var visitsInMonth = visitRows.Where(r => r.Day >= monthFrom).ToList();
+            static int Union(IEnumerable<VisitorDailyStat> rows) =>
+                HyperLogLog.Estimate(rows.Aggregate(HyperLogLog.Empty(), (acc, r) => HyperLogLog.Merge(acc, r.Sketch)));
+            var trackedSince = await _context.VisitorDailyStats.AsNoTracking().OrderBy(r => r.Day).Select(r => (DateOnly?)r.Day).FirstOrDefaultAsync();
+            // «صفحات في الزيارة» من الأيام المقيسة كاملةً: قبل بدء القياس مشاهدات بلا زيارات، ويوم البدء مشاهداته من أول اليوم وزياراته من لحظة النشر
+            var ratioDays = visitsInRange.Where(r => r.Day != trackedSince).ToList();
+            if (ratioDays.Count == 0) ratioDays = visitsInRange;
+            var ratioDaySet = ratioDays.Select(r => r.Day).ToHashSet();
+
             var eventTotals = events.Where(e => e.Label == null).GroupBy(e => e.Event).ToDictionary(g => g.Key, g => g.Sum(e => e.Count));
             eventTotals["register.view"] = views.Where(v => v.Path == "/account/registeruser").Sum(v => v.Views);
             eventTotals["search.zero"] = events.Where(e => e.Event == "search.zero").Sum(e => e.Count);
@@ -121,7 +135,25 @@ namespace Foras_Khadra.Controllers
                 PerDay = Enumerable.Range(0, days).Select(i => from.AddDays(i)).Select(d => (d, views.Where(v => v.Day == d).Sum(v => v.Views))).ToList(),
                 ByCulture = views.GroupBy(v => v.Culture).ToDictionary(g => g.Key, g => g.Sum(v => v.Views)),
                 TopPages = views.GroupBy(v => v.Path).Select(g => (g.Key, g.Sum(v => v.Views))).OrderByDescending(x => x.Item2).Take(25).ToList(),
-                TopSources = sources.GroupBy(s => s.Source).Select(g => (g.Key, g.Sum(s => s.Views))).OrderByDescending(x => x.Item2).Take(20).ToList(),
+                TopSources = sources.GroupBy(s => s.Source).Select(g => (g.Key, g.Sum(s => s.Views), g.Sum(s => s.Visits)))
+                    .OrderByDescending(x => x.Item2).ThenByDescending(x => x.Item3).Take(20).ToList(),
+                Visits = visitsInRange.Sum(r => r.Visits),
+                PreviousVisits = visitRows.Where(r => r.Day >= previousFrom && r.Day < from).Sum(r => r.Visits),
+                Visitors = Union(visitsInRange),
+                Visits30 = visitsInMonth.Sum(r => r.Visits),
+                Visitors30 = Union(visitsInMonth),
+                VisitDays30 = visitsInMonth.Count,
+                VisitsTrackedSince = trackedSince,
+                ProjectedMonthlyVisits = AnalyticsVM.ProjectMonthlyVisits(visitsInMonth.Select(r => (r.Day, r.Visits)).ToList(), to, trackedSince),
+                VisitRatioViews = views.Where(v => ratioDaySet.Contains(v.Day)).Sum(v => v.Views),
+                VisitRatioVisits = ratioDays.Sum(r => r.Visits),
+                VisitsPerDay = Enumerable.Range(0, days).Select(i => from.AddDays(i))
+                    .Select(d => (d, visitsInRange.FirstOrDefault(r => r.Day == d)?.Visits ?? 0, visitsInRange.FirstOrDefault(r => r.Day == d)?.Visitors ?? 0)).ToList(),
+                TopEntries = views.Where(v => v.Entries > 0).GroupBy(v => v.Path).Select(g => (g.Key, g.Sum(v => v.Entries))).OrderByDescending(x => x.Item2).Take(25).ToList(),
+                ShareClicks = events.Where(e => e.Event == "share.click" && e.Label != null).GroupBy(e => e.Label!)
+                    .Select(g => (g.Key, g.Sum(e => e.Count))).OrderByDescending(x => x.Item2).ToList(),
+                CompassSteps = events.Where(e => e.Event == "compass.step" && e.Label != null).GroupBy(e => e.Label!)
+                    .ToDictionary(g => g.Key, g => g.Sum(e => e.Count)),
                 Events = eventTotals,
                 ZeroResultSearches = events.Where(e => e.Event == "search.zero" && e.Label != null).GroupBy(e => e.Label!)
                     .Select(g => (g.Key, g.Sum(e => e.Count))).OrderByDescending(x => x.Item2).Take(30).ToList(),

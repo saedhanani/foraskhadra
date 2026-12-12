@@ -50,6 +50,13 @@ namespace Foras_Khadra.Services
                         try { await telegram.PostNewAsync(stoppingToken); }
                         catch (Exception ex) when (ex is not OperationCanceledException) { _logger.LogWarning(ex, "Telegram posting failed"); }
                     }
+                    // IndexNow (خطة النمو 0.2): الفرص الجديدة تصل Bing خلال دقائق؛ على الإنتاج فقط
+                    var indexNow = scope.ServiceProvider.GetRequiredService<IIndexNowSubmitter>();
+                    if (indexNow.Enabled)
+                    {
+                        try { await indexNow.SubmitNewAsync(stoppingToken); }
+                        catch (Exception ex) when (ex is not OperationCanceledException) { _logger.LogWarning(ex, "IndexNow submit failed"); }
+                    }
                     if (pushed > 0)
                         _logger.LogInformation("Sent {Count} push notifications", pushed);
                 }

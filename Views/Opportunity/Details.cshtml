@@ -13,7 +13,8 @@
         "fr" => Model.TitleFr,
         _ => Model.TitleAr
     };
-    ViewData["Title"] = pageTitle;
+    // عنوان التبويب: يُلحق «(ممولة بالكامل)» إن اتسع ولم يذكره العنوان (خطة النمو 0.3)
+    ViewData["Title"] = OpportunitySeo.PageTitle(Model, pageTitle, lang);
 
     var isExpired = false;
     if (Model.DeadlineType == DeadlineType.SpecificDate && Model.EndDate.HasValue)
@@ -51,13 +52,33 @@
         System.Net.WebUtility.HtmlDecode(System.Text.RegularExpressions.Regex.Replace(html ?? "", "<.*?>", " ")), @"\s+", " ").Trim();
 
     var plainDescription = Plain(seoDescriptionHtml);
-    ViewData["Description"] = plainDescription.Length > 160 ? plainDescription.Substring(0, 157) + "..." : plainDescription;
+    // الوصف يبدأ بما يبحث عنه الزائر: النوع · التمويل · الموعد — ثم أول الوصف (خطة النمو 0.3)
+    ViewData["Description"] = OpportunitySeo.MetaDescription(Model, lang, seoDescriptionHtml, DateTime.Now);
     ViewData["OgType"] = "article";
     if (!string.IsNullOrEmpty(Model.ImagePath)) ViewData["OgImage"] = Model.ImagePath;
 
-    var canonicalUrl = $"{Context.Request.Scheme}://{Context.Request.Host}{Context.Request.PathBase}"
-        + Url.Action("Details", "Opportunity", new { id = Model.Id, slug = SlugHelper.Make(title) });
+    var siteBase = $"{Context.Request.Scheme}://{Context.Request.Host}{Context.Request.PathBase}";
+    var canonicalUrl = siteBase + Url.Action("Details", "Opportunity", new { id = Model.Id, slug = SlugHelper.Make(title) });
     ViewData["Canonical"] = canonicalUrl;
+
+    // مسار التنقل: الرئيسية ← صفحة النوع ← الفرصة (ظاهر للزائر، وBreadcrumbList لمحركات البحث)
+    var typePage = Model.Type.HasValue ? OpportunityTypePages.All.FirstOrDefault(p => p.Type == Model.Type.Value) : null;
+    var homePath = CultureRouting.WithCulture("/", lang);
+    var listPath = CultureRouting.WithCulture(typePage != null ? "/opportunities/" + typePage.Slug : "/Home/AllOpportunities", lang);
+    var listName = typePage != null ? Model.Type!.Value.GetDisplayName(lang) : TT("كل الفرص", "All opportunities", "Toutes les opportunités");
+    var homeName = TT("الرئيسية", "Home", "Accueil");
+    var breadcrumbJson = OpportunitySeo.BreadcrumbJson(new[] { (homeName, siteBase + homePath), (listName, siteBase + listPath), (title, canonicalUrl) });
+
+    // فرص مشابهة مفتوحة (خطة النمو 0.7) — يحسبها OpportunityController.Details
+    var similar = ViewBag.Similar as List<SimilarOpportunity> ?? new List<SimilarOpportunity>();
+
+    // سطر الحقائق في نص المشاركة: «ممولة بالكامل · آخر موعد 3 يناير 2027»
+    var shareFacts = string.Join(" · ", new[] { OpportunitySeo.FundingLabel(Model.FundingType, lang), OpportunitySeo.DeadlineLabel(Model, lang, DateTime.Now) }.Where(x => x != null));
+    if (shareFacts.Length == 0) shareFacts = null;
+
+    // Event للمؤتمرات والمسابقات القادمة المعروف تاريخها ومكانها
+    var imageAbsolute = string.IsNullOrEmpty(Model.ImagePath) ? null : Model.ImagePath.StartsWith("/") ? siteBase + Model.ImagePath : Model.ImagePath;
+    var eventJson = OpportunitySeo.EventJson(Model, title, plainDescription, canonicalUrl, imageAbsolute, DateTime.Now);
 
     // Google for Jobs: JobPosting للوظائف والتدريب والتطوع، وللمفتوحة فقط (الترميز يُزال عند الانتهاء) — المرحلة 2.4
     string? jobPostingJson = null;
@@ -122,11 +143,57 @@
     @* Razor يرمّز "+" في قيمة type داخل كتلة @if (application/ld&#x2B;json)، فنكتب الوسم كله نصًا خامًا *@
     @Html.Raw("<script type=\"application/ld+json\">" + jobPostingJson + "</script>")
 }
+@Html.Raw("<script type=\"application/ld+json\">" + breadcrumbJson + "</script>")
+@if (eventJson != null)
+{
+    @Html.Raw("<script type=\"application/ld+json\">" + eventJson + "</script>")
+}
 
 <div class="opp-container" dir="@dir">
 
     <!-- ===== Top bar (title + back + apply) ===== -->
     <div class="opp-top">
+        <nav class="opp-breadcrumb" aria-label="@TT("مسار التنقل", "Breadcrumb", "Fil d'Ariane")">
+            <a href="@homePath">@homeName</a>
+            <span aria-hidden="true">/</span>
+            <a href="@listPath">@listName</a>
+        </nav>
+        @* خطة النمو 0.7: الفرصة المغلقة تقول ذلك بوضوح وتعرض ما بعده: تنبيه الدورة القادمة وفرص مشابهة مفتوحة *@
+        @if (isExpired)
+        {
+            <div class="opp-closed" role="status">
+                <i class="bi bi-lock-fill" aria-hidden="true"></i>
+                <div class="opp-closed-text">
+                    <strong>@TT($"انتهى التقديم على هذه الفرصة في {OpportunitySeo.LongDate(Model.EndDate!.Value, lang)}.", $"Applications for this opportunity closed on {OpportunitySeo.LongDate(Model.EndDate!.Value, lang)}.", $"Les candidatures sont closes depuis le {OpportunitySeo.LongDate(Model.EndDate!.Value, lang)}.")</strong>
+                    <span>@TT("كثير من البرامج يفتح كل سنة في الموعد نفسه تقريبًا.", "Many programs reopen around the same time every year.", "Beaucoup de programmes rouvrent chaque année à la même période.")</span>
+                </div>
+                <div class="opp-closed-actions">
+                    @if (User.Identity?.IsAuthenticated != true)
+                    {
+                        <a class="fk-btn fk-btn-primary" href="@Url.Action("Login", "Account", new { returnUrl = Context.Request.Path.Value })">
+                            <i class="bi bi-bell" aria-hidden="true"></i> @TT("نبّهني حين تفتح الدورة القادمة", "Notify me when the next cycle opens", "M'avertir à la prochaine session")
+                        </a>
+                    }
+                    else if (!User.IsInRole("Organization"))
+                    {
+                        var watchingNow = (ViewBag.IsWatching as bool?) == true;
+                        <form method="post" asp-controller="Tracker" asp-action="ToggleCycleWatch" asp-route-id="@Model.Id">
+                            <input type="hidden" name="returnUrl" value="@(Context.Request.Path + Context.Request.QueryString)" />
+                            <button type="submit" class="fk-btn @(watchingNow ? "fk-btn-ghost" : "fk-btn-primary")">
+                                <i class="bi @(watchingNow ? "bi-bell-fill" : "bi-bell")" aria-hidden="true"></i>
+                                @(watchingNow
+                                    ? TT("ستُعلَم حين تفتح — إلغاء", "You'll be notified — cancel", "Vous serez averti — annuler")
+                                    : TT("نبّهني حين تفتح الدورة القادمة", "Notify me when the next cycle opens", "M'avertir à la prochaine session"))
+                            </button>
+                        </form>
+                    }
+                    @if (similar.Count > 0)
+                    {
+                        <a class="fk-btn fk-btn-ghost" href="#similar">@TT($"فرص مشابهة مفتوحة الآن ({similar.Count})", $"Similar opportunities open now ({similar.Count})", $"Opportunités similaires ouvertes ({similar.Count})")</a>
+                    }
+                </div>
+            </div>
+        }
         <div class="opp-header">
             <div class="btn-back-container">
                 @if (User.IsInRole("Admin"))
@@ -143,13 +210,14 @@
                 }
             </div>
 
-            <div class="opp-title">
+            @* العنوان الرئيسي للصفحة (h1) — كان div فلم تكن للصفحة عنوان رئيسي تقرؤه محركات البحث *@
+            <h1 class="opp-title">
                 <span>@title</span>
                 @if (Model.IsSponsoredNow)
                 {
                     <span class="sponsored-tag" title="@TT("فرصة مموَّلة: تظهر أولًا بمقابل من الجهة، وتبقى مُحقَّقة ومجانية للمتقدم", "Sponsored: shown first for a fee from the organizer; still verified and free to apply", "Sponsorisé : affiché en premier contre paiement ; toujours vérifié et gratuit")">@TT("إعلان مموَّل", "Sponsored", "Sponsorisé")</span>
                 }
-            </div>
+            </h1>
         </div>
 
         @if ((ViewBag.EmailUnconfirmed as bool?) == true)
@@ -235,6 +303,9 @@
 
         @* شريط الثقة (3.1): تاريخ التحقق، المصدر الرسمي، «التقديم مجاني»، تحذير الرسوم، «أبلغ عن مشكلة» *@
         @await Html.PartialAsync("_TrustStrip", Model)
+
+        @* أزرار المشاركة (خطة النمو 0.6): رابط قصير لكل شبكة *@
+        @await Html.PartialAsync("_ShareBar", (Model.Id, title, shareFacts, false))
     </div>
 
     <!-- ===== Main Card (Image + Info side by side on desktop) ===== -->
@@ -244,7 +315,7 @@
         <div class="card-image-wrapper" id="oppImage">
             @if (!string.IsNullOrEmpty(Model.ImagePath))
             {
-                <img src="@Model.ImagePath" alt="Opportunity Image" />
+                <img src="@Model.ImagePath" alt="@title" />
             }
             else
             {
@@ -423,6 +494,44 @@
         <a class="guide-box guide-box--link" href="@Url.Action("Details", "Guides", new { slug = guide.Slug })" style="margin-top:18px;">
             <i class="bi bi-journal-bookmark"></i> @TT("دليل التقديم على هذا البرنامج: الشروط، الجدول الزمني، الخطاب، والأخطاء الشائعة", "Application guide for this program: conditions, timeline, letter and common mistakes", "Guide de candidature : conditions, calendrier, lettre et erreurs fréquentes") <i class="bi bi-arrow-left dir-flip"></i>
         </a>
+    }
+
+    @* دعوة إلى المشاركة بعد القراءة — للفرص المفتوحة فقط *@
+    @if (!isExpired)
+    {
+        @await Html.PartialAsync("_ShareBar", (Model.Id, title, shareFacts, true))
+    }
+
+    @* فرص مشابهة مفتوحة الآن (خطة النمو 0.7) *@
+    @if (similar.Count > 0)
+    {
+        <section class="similar-card" id="similar">
+            <h2><i class="bi bi-grid" aria-hidden="true"></i> @TT("فرص مشابهة مفتوحة الآن", "Similar opportunities open now", "Opportunités similaires ouvertes")</h2>
+            <div class="similar-grid">
+                @foreach (var s in similar)
+                {
+                    var sTitle = s.Title(lang);
+                    var sFunding = OpportunitySeo.FundingLabel(s.FundingType, lang);
+                    <a class="similar-item" href="@Url.Action("Details", "Opportunity", new { id = s.Id, slug = SlugHelper.Make(sTitle) })">
+                        @if (!string.IsNullOrEmpty(s.ImagePath))
+                        {
+                            <img src="@s.ImagePath" alt="" loading="lazy" width="96" height="72" />
+                        }
+                        <span class="similar-body">
+                            <span class="similar-title">@sTitle</span>
+                            <span class="similar-meta">
+                                @if (sFunding != null) { <span class="similar-tag">@sFunding</span> }
+                                @if (s.DeadlineType == DeadlineType.SpecificDate && s.EndDate.HasValue)
+                                {
+                                    <span><i class="bi bi-hourglass-split" aria-hidden="true"></i> @OpportunitySeo.LongDate(s.EndDate.Value, lang)</span>
+                                }
+                            </span>
+                        </span>
+                    </a>
+                }
+            </div>
+            <a class="similar-more" href="@listPath">@TT("كل الفرص من هذا النوع", "All opportunities of this type", "Toutes les opportunités de ce type") <i class="bi bi-arrow-left dir-flip" aria-hidden="true"></i></a>
+        </section>
     }
 
     @* أسئلة وأجوبة (4.6) + «N يتابعون» *@

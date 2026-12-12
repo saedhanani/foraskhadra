@@ -1917,6 +1917,9 @@ namespace Foras_Khadra.Migrations
                     b.Property<DateOnly>("Day")
                         .HasColumnType("date");
 
+                    b.Property<int>("Entries")
+                        .HasColumnType("int");
+
                     b.Property<string>("Path")
                         .IsRequired()
                         .HasMaxLength(200)
@@ -2463,12 +2466,45 @@ namespace Foras_Khadra.Migrations
                     b.Property<int>("Views")
                         .HasColumnType("int");
 
+                    b.Property<int>("Visits")
+                        .HasColumnType("int");
+
                     b.HasKey("Id");
 
                     b.HasIndex("Day", "Source")
                         .IsUnique();
 
                     b.ToTable("TrafficSourceDailyStats");
+                });
+
+            modelBuilder.Entity("Foras_Khadra.Models.VisitorDailyStat", b =>
+                {
+                    b.Property<int>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("int");
+
+                    SqlServerPropertyBuilderExtensions.UseIdentityColumn(b.Property<int>("Id"));
+
+                    b.Property<DateOnly>("Day")
+                        .HasColumnType("date");
+
+                    b.Property<byte[]>("Sketch")
+                        .IsRequired()
+                        .HasMaxLength(4096)
+                        .HasColumnType("varbinary(4096)");
+
+                    b.Property<int>("Visitors")
+                        .HasColumnType("int");
+
+                    b.Property<int>("Visits")
+                        .HasColumnType("int");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("Day")
+                        .IsUnique();
+
+                    b.ToTable("VisitorDailyStats");
                 });
 
             modelBuilder.Entity("Microsoft.AspNetCore.Identity.IdentityRole", b =>

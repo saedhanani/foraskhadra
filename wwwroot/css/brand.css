@@ -504,3 +504,22 @@ html[dir="ltr"] .dir-flip { display: inline-block; transform: scaleX(-1); }
 .qa-followers { font-size: .88rem; color: #475569; margin: 6px 0 0; }
 .webcal-box { margin: 12px 0 18px; padding: 12px 14px; background: #fff; border: 1px dashed #cbd5e1; border-radius: 12px; font-size: .9rem; display: flex; gap: 10px; align-items: center; flex-wrap: wrap; }
 .webcal-box code { font-size: .78rem; word-break: break-all; }
+
+/* ===== أزرار المشاركة (خطة النمو 0.6) — Views/Shared/_ShareBar.cshtml ===== */
+.fk-share { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; width: 100%; margin: 10px 0 2px; }
+.fk-share-label { font-size: 14px; font-weight: 700; color: #475569; }
+.fk-share-btn {
+  display: inline-flex; align-items: center; gap: 6px; min-height: 40px; padding: 7px 12px;
+  border: 1px solid #dbe4ee; border-radius: 10px; background: #fff; color: #334155;
+  font: inherit; font-size: 14px; font-weight: 700; text-decoration: none; cursor: pointer;
+}
+.fk-share-btn:hover { background: #f1f8f2; border-color: #9ccca4; color: #14521b; }
+.fk-share-btn:focus-visible { outline: 3px solid var(--fk-sky, #42BFDD); outline-offset: 2px; }
+.fk-share-btn i { font-size: 18px; line-height: 1; }
+.fk-share-wa i { color: #128C7E; }
+.fk-share-tg i { color: #1c93d6; }
+.fk-share-fb i { color: #1877F2; }
+.fk-share-in i { color: #0A66C2; }
+.fk-share-btn.is-done { background: #e8f5e9; border-color: #2e7d32; color: #14521b; }
+.fk-share--prompt { margin: 18px 0 0; padding: 14px 16px; border: 1px solid #d7ead9; border-radius: 14px; background: #f6fbf7; }
+.fk-share--prompt .fk-share-label { width: 100%; font-size: 15px; color: #14521b; }

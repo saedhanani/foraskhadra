@@ -275,7 +275,8 @@ namespace Foras_Khadra.Controllers
             if (a.Goals.Count == 0) a.Goals = InterestMap.TypesFor(user.Interests).Select(t => t.ToString()).ToList();
         }
 
-        private static string NameFromEmail(string email)
+        /// <summary>اسم مبدئي من البريد لحساب أُنشئ بلا اسم (تسجيل البوصلة والتسجيل بخطوة واحدة).</summary>
+        internal static string NameFromEmail(string email)
         {
             var local = email.Split('@')[0];
             var word = new string(local.TakeWhile(ch => char.IsLetter(ch)).ToArray());

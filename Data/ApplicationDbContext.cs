@@ -38,6 +38,7 @@ namespace Foras_Khadra.Data
         public DbSet<PageViewDailyStat> PageViewDailyStats { get; set; }
         public DbSet<TrafficSourceDailyStat> TrafficSourceDailyStats { get; set; }
         public DbSet<SiteEventDailyStat> SiteEventDailyStats { get; set; }
+        public DbSet<VisitorDailyStat> VisitorDailyStats { get; set; }
         public DbSet<EligibilityProfile> EligibilityProfiles { get; set; }
         public DbSet<LandingPage> LandingPages { get; set; }
         public DbSet<OpportunityReport> OpportunityReports { get; set; }
@@ -99,6 +100,7 @@ namespace Foras_Khadra.Data
             modelBuilder.Entity<PageViewDailyStat>().HasIndex(r => new { r.Day, r.Path, r.Culture }).IsUnique();
             modelBuilder.Entity<TrafficSourceDailyStat>().HasIndex(r => new { r.Day, r.Source }).IsUnique();
             modelBuilder.Entity<SiteEventDailyStat>().HasIndex(r => new { r.Day, r.Event, r.Label }).IsUnique();
+            modelBuilder.Entity<VisitorDailyStat>().HasIndex(r => r.Day).IsUnique();
 
             // ملف الأهلية (بوصلة): واحد لكل مستخدم، يُحذف معه
             modelBuilder.Entity<EligibilityProfile>().HasIndex(p => p.UserId).IsUnique();

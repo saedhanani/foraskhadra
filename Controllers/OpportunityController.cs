@@ -600,6 +600,24 @@ public async Task<IActionResult> Create()
             return File(System.Text.Encoding.UTF8.GetBytes(ics), "text/calendar; charset=utf-8");
         }
 
+        /// <summary>
+        /// الرابط القصير للمشاركة (خطة النمو 0.6): /o/12 → 301 إلى الرابط القانوني للفرصة بلغة الرابط.
+        /// الاستعلام (utm_source=share-whatsapp…) يبقى فيظهر مصدر الزيارة في التحليلات.
+        /// </summary>
+        [AllowAnonymous]
+        [HttpGet]
+        public async Task<IActionResult> Short(int id)
+        {
+            var lang = System.Globalization.CultureInfo.CurrentUICulture.TwoLetterISOLanguageName;
+            var opp = await _context.Opportunities.AsNoTracking()
+                .Where(o => o.Id == id && o.Status == OpportunityStatus.Published)
+                .Select(o => new { o.TitleAr, o.TitleEn, o.TitleFr })
+                .FirstOrDefaultAsync();
+            if (opp == null) return NotFound();
+            var title = lang == "en" ? opp.TitleEn : lang == "fr" ? opp.TitleFr : opp.TitleAr;
+            return RedirectPermanent(Url.Action("Details", "Opportunity", new { id, slug = SlugHelper.Make(title) }) + Request.QueryString);
+        }
+
         // ================= DETAILS =================
         [AllowAnonymous]
         [HttpGet]
@@ -650,6 +668,10 @@ public async Task<IActionResult> Create()
             ViewBag.Guide = string.IsNullOrEmpty(opp.ProgramKey) ? null
                 : await _context.ApplicationGuides.AsNoTracking().FirstOrDefaultAsync(g => g.ProgramKey == opp.ProgramKey && g.IsPublished);
             ViewBag.Asked = TempData["Asked"] as string;
+            // خطة النمو 0.7: فرص مشابهة مفتوحة — الصفحة (خصوصًا المغلقة) ليست نهاية مسدودة
+            ViewBag.Similar = opp.Status == OpportunityStatus.Published
+                ? await SimilarOpportunities.ForAsync(_context, opp, DateTime.Now)
+                : new List<SimilarOpportunity>();
 
             // "تابعت مؤخرًا" للمسجّلين (المنظمات والإدارة تتصفح لأغراض أخرى)
             if (userId != null && opp.Status == OpportunityStatus.Published && !User.IsInRole("Organization") && !User.IsInRole("Admin"))
