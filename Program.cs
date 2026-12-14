@@ -145,9 +145,6 @@ builder.Services.AddScoped<ITelegramPoster, TelegramPoster>();
 // خطة النمو 0.2: إبلاغ Bing ومحركات IndexNow بكل فرصة جديدة (الإنتاج فقط؛ المفتاح يُولَّد تلقائيًا)
 builder.Services.AddHttpClient(IndexNowSubmitter.HttpClientName, c => c.Timeout = TimeSpan.FromSeconds(20));
 builder.Services.AddScoped<IIndexNowSubmitter, IndexNowSubmitter>();
-// 2026-12-15: صفحة الدخول و«نسيت كلمة السر» تسألان منصة الفريق عن بريد لا حساب له هنا (أعضاء الفريق يخلطون بين الموقعين)؛ مهلة قصيرة فلا تؤخر الصفحة
-builder.Services.AddHttpClient(TeamPlatformClient.HttpClientName, c => c.Timeout = TimeSpan.FromSeconds(4));
-builder.Services.AddSingleton<ITeamPlatform, TeamPlatformClient>();
 // بوابة المنظمات: طلبات النشر بلا حساب + تقدير الأعضاء المؤهَّلين (مخزَّن ساعة)
 builder.Services.AddScoped<IPublishRequestService, PublishRequestService>();
 builder.Services.AddScoped<IAudienceEstimator, AudienceEstimator>();

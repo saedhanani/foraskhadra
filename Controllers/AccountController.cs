@@ -23,8 +23,6 @@ namespace Foras_Khadra.Controllers
         private readonly IStringLocalizer<AccountController> _localizer;
         private readonly Foras_Khadra.Services.IReferralService _referrals;
         private readonly Foras_Khadra.Services.IEmailQueue _emails;
-        private readonly Foras_Khadra.Services.ITeamPlatform _team;
-        private readonly IConfiguration _cfg;
 
         /// <summary>كعكة رمز الإحالة (5-3): تُضبط من ?ref=CODE على صفحة التسجيل وتُستهلك عند إنشاء الحساب.</summary>
         private const string ReferralCookie = "fk_ref";
@@ -34,14 +32,10 @@ namespace Foras_Khadra.Controllers
             SignInManager<ApplicationUser> signInManager,
             UserManager<ApplicationUser> userManager, IStringLocalizer<AccountController> localizer,
             Foras_Khadra.Services.IReferralService referrals,
-            Foras_Khadra.Services.IEmailQueue emails,
-            Foras_Khadra.Services.ITeamPlatform team,
-            IConfiguration cfg)
+            Foras_Khadra.Services.IEmailQueue emails)
         {
             _signInManager = signInManager;
             _emails = emails;
-            _team = team;
-            _cfg = cfg;
             _userManager = userManager;
             _emailSender = emailSender;
             _localizer = localizer;
@@ -237,33 +231,6 @@ namespace Foras_Khadra.Controllers
         /// <summary>التطبيق المثبّت (كوكي fk_app يضعه _Layout في وضع standalone): الدخول دائم حتى لا يُطلب عند كل فتح.</summary>
         private bool IsInstalledApp => Request.Cookies.ContainsKey("fk_app");
 
-        /// <summary>2026-12-15: كلمة المرور بإحدى صيغ لوحة المفاتيح الأخرى (Helpers/PasswordVariants). لا تزيد عدّاد القفل ولا تغيّر شيئًا.</summary>
-        private async Task<bool> MatchesVariantAsync(ApplicationUser user, string? password)
-        {
-            if (user.PasswordHash == null) return false;
-            foreach (var alt in PasswordVariants.Of(password))
-                if (await _userManager.CheckPasswordAsync(user, alt)) return true;
-            return false;
-        }
-
-        /// <summary>
-        /// 2026-12-15 (شكاوى «من الهاتف تعمل ومن اللابتوب لا»): أعضاء فريق المتطوعين يكتبون بيانات منصة الفريق (team.foraskhadra.com)
-        /// في صفحة دخول الموقع. بعد الرفض يُسأل عن البريد في المنصة، فإن كان عضوًا ظهر له الطريق الصحيح. HTML ثابت بلا نص من الزائر.
-        /// </summary>
-        private async Task TeamMemberHintAsync(string email, bool hasSiteAccount)
-        {
-            if (await _team.IsMemberAsync(email, HttpContext.RequestAborted) != true) return;
-            var platform = System.Net.WebUtility.HtmlEncode(Foras_Khadra.Services.TeamPlatformClient.PublicUrl(_cfg) + "/");
-            var register = System.Net.WebUtility.HtmlEncode(Url.Action("RegisterUser", "Account", new { returnUrl = ViewData["ReturnUrl"] as string }) ?? "/Account/RegisterUser");
-            ViewData["AuthHint"] = hasSiteAccount
-                ? T($"بريدك مسجّل أيضًا في <b>منصة فريق فرص خضراء</b> (للمتطوعين)، وكلمة مرورها قد تختلف عن كلمة مرور الموقع. إن كنت تقصد المنصة <a href=\"{platform}\">فادخل إليها من هنا</a>، وإن كنت تقصد الموقع فاطلب كلمة مرور جديدة من «هل نسيت كلمة السر؟».",
-                    $"Your email is also registered on the <b>Foras Khadra team platform</b> (for volunteers), whose password may differ from the website's. If you meant the platform, <a href=\"{platform}\">sign in there</a>; if you meant the website, request a new password with «Forgot your password?».",
-                    $"Votre e-mail est aussi inscrit sur la <b>plateforme de l'équipe Foras Khadra</b> (bénévoles), dont le mot de passe peut différer de celui du site. Pour la plateforme, <a href=\"{platform}\">connectez-vous ici</a> ; pour le site, demandez un nouveau mot de passe via « Mot de passe oublié ? ».")
-                : T($"لا يوجد حساب في موقع فرص خضراء بهذا البريد، لكنه مسجّل في <b>منصة فريق فرص خضراء</b> (للمتطوعين)، وبيانات المنصة لا تعمل هنا. <a href=\"{platform}\">ادخل إلى المنصة من هنا</a>، أو <a href=\"{register}\">أنشئ حسابًا في الموقع</a> للتقديم على الفرص.",
-                    $"There is no website account with this email, but it is registered on the <b>Foras Khadra team platform</b> (for volunteers), and platform credentials do not work here. <a href=\"{platform}\">Sign in to the platform</a>, or <a href=\"{register}\">create a website account</a> to apply for opportunities.",
-                    $"Aucun compte du site n'a cet e-mail, mais il est inscrit sur la <b>plateforme de l'équipe Foras Khadra</b> (bénévoles), et ces identifiants ne fonctionnent pas ici. <a href=\"{platform}\">Connectez-vous à la plateforme</a>, ou <a href=\"{register}\">créez un compte sur le site</a> pour postuler aux opportunités.");
-        }
-
 
         // ===== GET: Login =====
         [HttpGet]
@@ -285,14 +252,10 @@ namespace Foras_Khadra.Controllers
             ViewData["ReturnUrl"] = returnUrl;
             if (!ModelState.IsValid) return View(model);
 
-            // 2026-12-15: مسافة من لوحة الهاتف بعد البريد لا تمنع الدخول
-            var email = (model.Email ?? "").Trim();
-            var user = await _userManager.FindByEmailAsync(email);
+            var user = await _userManager.FindByEmailAsync(model.Email);
             if (user == null)
             {
                 ModelState.AddModelError("", _localizer["InvalidCredentials"].Value);
-                // بريد بلا حساب هنا: إن كان لعضو في فريق المتطوعين فهو يقصد منصة الفريق (موقع آخر، بالاسم نفسه)
-                await TeamMemberHintAsync(email, hasSiteAccount: false);
                 return View(model);
             }
 
@@ -308,22 +271,8 @@ namespace Foras_Khadra.Controllers
 
             if (!result.Succeeded)
             {
-                // الكلمة نفسها من لوحة مفاتيح أخرى (أرقام عربية، لغة اللابتوب، Caps Lock): تُجرَّب صيغها قبل الرفض
-                if (await MatchesVariantAsync(user, model.Password))
-                {
-                    await _userManager.ResetAccessFailedCountAsync(user);
-                }
-                else
-                {
-                    ModelState.AddModelError("", _localizer["InvalidCredentials"].Value);
-                    if (user.PasswordHash == null && (await _userManager.GetLoginsAsync(user)).Count > 0)
-                        ViewData["AuthHint"] = T("حسابك أُنشئ بزر «المتابعة بحساب Google» وليس له كلمة مرور. ادخل بالزر نفسه، أو عيّن كلمة مرور من «هل نسيت كلمة السر؟».",
-                            "Your account was created with «Continue with Google» and has no password. Use that button, or set a password from «Forgot your password?».",
-                            "Votre compte a été créé avec « Continuer avec Google » et n'a pas de mot de passe. Utilisez ce bouton, ou définissez un mot de passe via « Mot de passe oublié ? ».");
-                    else
-                        await TeamMemberHintAsync(email, hasSiteAccount: true);
-                    return View(model);
-                }
+                ModelState.AddModelError("", _localizer["InvalidCredentials"].Value);
+                return View(model);
             }
 
             if (await _userManager.IsInRoleAsync(user, "Organization"))
@@ -518,22 +467,13 @@ namespace Foras_Khadra.Controllers
         [EnableRateLimiting("auth")]
         public async Task<IActionResult> ForgotPassword(string email)
         {
-            email = (email ?? "").Trim();
             if (string.IsNullOrEmpty(email))
                 return View();
 
             //  نجيب المستخدم
             var user = await _userManager.FindByEmailAsync(email);
             if (user == null)
-            {
-                // 2026-12-15: عضو في فريق المتطوعين يطلب الرابط هنا فلا يصله شيء (لا حساب له في الموقع): نقوله له ونرسله إلى المنصة
-                if (await _team.IsMemberAsync(email, HttpContext.RequestAborted) == true)
-                {
-                    ViewData["TeamMember"] = true;
-                    ViewData["TeamLostUrl"] = Foras_Khadra.Services.TeamPlatformClient.PublicUrl(_cfg) + "/?lost=1";
-                }
                 return View("ForgotPasswordConfirmation");
-            }
             // مهم: ما نفضح إذا الإيميل موجود أو لا
 
             //  توليد Token

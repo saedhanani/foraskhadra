@@ -22,11 +22,6 @@
             @Html.AntiForgeryToken()
 
             <div asp-validation-summary="All" class="text-danger mb-3"></div>
-            @if (ViewData["AuthHint"] is string authHint)
-            {
-                @* نص ثابت من الخادم بروابط (المنصة/التسجيل)، لا شيء منه من الزائر *@
-                <div class="auth-hint" role="alert">@Html.Raw(authHint)</div>
-            }
 
             <!-- Email -->
             <div class="mb-3">
@@ -141,8 +136,6 @@
 }
 
 <style>
-    .auth-hint{margin:0 0 14px;padding:10px 12px;border-radius:10px;background:#fff4e5;border:1px solid #f9c98a;color:#7a4a00;font-size:14px;line-height:1.7;text-align:start}
-    .auth-hint a{color:#2E7D32;font-weight:700;text-decoration:underline}
     /* Page */
     .auth-page{
         min-height: calc(100vh - 120px);

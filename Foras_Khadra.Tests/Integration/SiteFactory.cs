@@ -69,9 +69,6 @@ namespace Foras_Khadra.Tests.Integration
                 // نموذج التواصل يرسل عبر IMailService مباشرة (SMTP حقيقي): نستبدله بمسجّل في الذاكرة
                 services.RemoveAll<IMailService>();
                 services.AddSingleton<IMailService>(Contacts);
-                // منصة الفريق لا تُسأل عبر الشبكة في الاختبار: قائمة أعضاء في الذاكرة
-                services.RemoveAll<ITeamPlatform>();
-                services.AddSingleton<ITeamPlatform>(TeamPlatform);
 
                 // المخطط قبل أن يبدأ Program.cs بإنشاء الأدوار
                 using var db = new ApplicationDbContext(new DbContextOptionsBuilder<ApplicationDbContext>().UseSqlite(_connection).Options);
@@ -196,16 +193,6 @@ namespace Foras_Khadra.Tests.Integration
 
         /// <summary>رسائل «تواصل معنا» التي وصلت إلى طبقة الإرسال (بدل SMTP حقيقي في الاختبار).</summary>
         public RecordingMailService Contacts { get; } = new();
-
-        /// <summary>منصة الفريق الوهمية: الأعضاء في Members؛ Unavailable = المنصة لا ترد (null) فلا تلميح.</summary>
-        public FakeTeamPlatform TeamPlatform { get; } = new();
-        public sealed class FakeTeamPlatform : ITeamPlatform
-        {
-            public readonly HashSet<string> Members = new(StringComparer.OrdinalIgnoreCase);
-            public bool Unavailable;
-            public Task<bool?> IsMemberAsync(string email, CancellationToken ct = default)
-                => Task.FromResult<bool?>(Unavailable ? null : Members.Contains((email ?? "").Trim()));
-        }
 
         public sealed class RecordingMailService : IMailService
         {
