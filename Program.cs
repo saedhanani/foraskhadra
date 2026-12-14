@@ -142,6 +142,9 @@ builder.Services.AddScoped<IOrgReachReport, OrgReachReport>();
 builder.Services.AddScoped<IBoostService, BoostService>();
 builder.Services.AddHttpClient(TelegramPoster.HttpClientName, c => c.Timeout = TimeSpan.FromSeconds(20));
 builder.Services.AddScoped<ITelegramPoster, TelegramPoster>();
+// 2026-12-15: صفحة الدخول و«نسيت كلمة السر» تسألان منصة الفريق عن بريد لا حساب له هنا (أعضاء الفريق يخلطون بين الموقعين)؛ مهلة قصيرة فلا تؤخر الصفحة
+builder.Services.AddHttpClient(TeamPlatformClient.HttpClientName, c => c.Timeout = TimeSpan.FromSeconds(4));
+builder.Services.AddSingleton<ITeamPlatform, TeamPlatformClient>();
 // بوابة المنظمات: طلبات النشر بلا حساب + تقدير الأعضاء المؤهَّلين (مخزَّن ساعة)
 builder.Services.AddScoped<IPublishRequestService, PublishRequestService>();
 builder.Services.AddScoped<IAudienceEstimator, AudienceEstimator>();
