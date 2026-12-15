@@ -24,9 +24,22 @@ namespace Foras_Khadra.Services
         /// <summary>القنوات التي يديرها الرقم المربوط (لمعرفة معرّف القناة من لوحة الإدارة).</summary>
         Task<IReadOnlyList<WhatsAppChannelInfo>> ListChannelsAsync(CancellationToken ct = default);
         WhatsAppPosterStatus Status();
+
+        /// <summary>النشرة اليومية للجروبات: مضبوطة إن وُجد الرمز وWhatsApp:Groups.</summary>
+        bool GroupsEnabled { get; }
+        /// <summary>يرسل النشرة اليومية إلى جروب واحد على الأكثر في الدورة (تباعد بين الجروبات). يعيد 1 إن أرسل.</summary>
+        Task<int> PostDigestAsync(CancellationToken ct = default);
+        /// <summary>الجروبات التي فيها الرقم المربوط (لمعرفة معرّفاتها من لوحة الإدارة).</summary>
+        Task<IReadOnlyList<WhatsAppGroupInfo>> ListGroupsAsync(CancellationToken ct = default);
+        WhatsAppDigestStatus DigestStatus();
     }
 
     public sealed record WhatsAppChannelInfo(string Id, string Name, string? Role, int? Subscribers);
+
+    public sealed record WhatsAppGroupInfo(string Id, string Name, int? Participants);
+
+    public sealed record WhatsAppDigestStatus(bool Enabled, IReadOnlyList<string> Groups, int DigestHour, int DigestSize,
+        string? Day, IReadOnlyList<string> SentToday, IReadOnlyList<int> OpportunityIds, string? Note, string? LastError, DateTime? LastErrorAt);
 
     public sealed record WhatsAppPosterStatus(bool Enabled, string? ChannelId, DateTime? StartedAt, DateTime? LastPostedAt,
         int PostedToday, int MaxPerDay, int MinGapMinutes, int LastOpportunityId, string? LastError, DateTime? LastErrorAt);
@@ -67,6 +80,28 @@ namespace Foras_Khadra.Services
         public int MinGapMinutes => Math.Clamp(_config.GetValue("WhatsApp:MinGapMinutes", 60), 15, 24 * 60);
         public bool Enabled => !string.IsNullOrWhiteSpace(Token) && !string.IsNullOrWhiteSpace(Channel);
 
+        /// <summary>
+        /// WhatsApp:Groups مصفوفة معرّفات (…@g.us) أو نص مفصول بفواصل. الخطة المجانية في Whapi تسمح بـ5 محادثات
+        /// في الشهر، والقناة واحدة منها، فيبقى 4 جروبات.
+        /// </summary>
+        public IReadOnlyList<string> Groups
+        {
+            get
+            {
+                var section = _config.GetSection("WhatsApp:Groups");
+                var raw = section.Value != null
+                    ? section.Value.Split(',', ';')
+                    : section.GetChildren().Select(c => c.Value ?? "");
+                return raw.Select(g => g.Trim()).Where(g => g.Length > 0).Distinct().ToList();
+            }
+        }
+        /// <summary>ساعة النشرة بتوقيت مكة (الافتراضي 7 مساءً).</summary>
+        public int DigestHour => Math.Clamp(_config.GetValue("WhatsApp:DigestHour", 19), QuietUntilHour, QuietFromHour - 1);
+        public int DigestSize => Math.Clamp(_config.GetValue("WhatsApp:DigestSize", 5), 1, 10);
+        /// <summary>رابط دعوة قناة واتساب يُضاف في آخر النشرة (اختياري).</summary>
+        private string? ChannelUrl => _config["WhatsApp:ChannelUrl"]?.Trim();
+        public bool GroupsEnabled => !string.IsNullOrWhiteSpace(Token) && Groups.Count > 0;
+
         private string StatePath => Path.Combine(_env.ContentRootPath, "App_Data", "whatsapp-state.json");
 
         internal sealed class State
@@ -78,6 +113,14 @@ namespace Foras_Khadra.Services
             public List<int> PostedIds { get; set; } = new();
             public string? LastError { get; set; }
             public DateTime? LastErrorAt { get; set; }
+
+            // النشرة اليومية للجروبات
+            public string? DigestDay { get; set; }
+            public List<int> DigestIds { get; set; } = new();
+            public List<string> DigestSentTo { get; set; } = new();
+            public string? DigestNote { get; set; }
+            public string? DigestError { get; set; }
+            public DateTime? DigestErrorAt { get; set; }
         }
 
         /// <summary>يوم الوطن العربي (UTC+3) الذي يُحسب عليه السقف اليومي.</summary>
@@ -114,7 +157,7 @@ namespace Foras_Khadra.Services
             var next = await PickNextAsync(state, nowUtc, ct);
             if (next == null) { SaveState(state); return 0; }
 
-            var (ok, error) = await SendTextAsync(Format(next), ct);
+            var (ok, error) = await SendTextAsync(Channel!, Format(next), ct);
             if (!ok)
             {
                 state.LastError = error;
@@ -187,14 +230,154 @@ namespace Foras_Khadra.Services
             return sb.ToString();
         }
 
-        private async Task<(bool Ok, string? Error)> SendTextAsync(string body, CancellationToken ct)
+        public async Task<int> PostDigestAsync(CancellationToken ct = default)
+        {
+            if (!GroupsEnabled) return 0;
+
+            var nowUtc = UtcNow();
+            if (IsQuietHour(nowUtc) || (nowUtc + ArabOffset).Hour < DigestHour) return 0;
+
+            var state = LoadState();
+            var day = ArabDay(nowUtc);
+            if (state.DigestDay != day)
+            {
+                // نشرة جديدة لهذا اليوم: نثبّت قائمتها الآن فتصل الجروبات كلها النشرةَ نفسها
+                state.DigestDay = day;
+                state.DigestSentTo = new();
+                state.DigestIds = await PickDigestAsync(nowUtc, ct);
+                state.DigestNote = state.DigestIds.Count == 0 ? "لا فرص جديدة في آخر 24 ساعة؛ لا نشرة اليوم." : null;
+                state.DigestError = null;
+                state.DigestErrorAt = null;
+                SaveState(state);
+            }
+            if (state.DigestIds.Count == 0) return 0;
+
+            var group = Groups.FirstOrDefault(g => !state.DigestSentTo.Contains(g));
+            if (group == null) return 0;
+
+            var ids = state.DigestIds;
+            var items = await _db.Opportunities.AsNoTracking().Where(o => ids.Contains(o.Id)).ToListAsync(ct);
+            var ordered = ids.Select(id => items.FirstOrDefault(o => o.Id == id)).Where(o => o != null).Select(o => o!).ToList();
+            if (ordered.Count == 0) { state.DigestIds = new(); SaveState(state); return 0; }
+
+            var (ok, error) = await SendTextAsync(group, FormatDigest(ordered), ct);
+            if (!ok)
+            {
+                state.DigestError = error;
+                state.DigestErrorAt = nowUtc;
+                SaveState(state);
+                return 0;
+            }
+            state.DigestSentTo.Add(group);
+            state.DigestError = null;
+            state.DigestErrorAt = null;
+            SaveState(state);
+            return 1;
+        }
+
+        /// <summary>أفضل فرص آخر 24 ساعة: ما يقترب موعده (خلال 10 أيام) ثم الممولة بالكامل ثم الأحدث.</summary>
+        private async Task<List<int>> PickDigestAsync(DateTime nowUtc, CancellationToken ct)
+        {
+            var nowLocal = nowUtc.ToLocalTime();
+            var since = nowLocal.AddHours(-24);
+            var today = nowLocal.Date;
+            var candidates = await _db.Opportunities.AsNoTracking()
+                .Where(o => o.Status == OpportunityStatus.Published && o.PublishDate > since && o.PublishDate <= nowLocal
+                    && (o.DeadlineType != DeadlineType.SpecificDate || o.EndDate == null || o.EndDate >= today))
+                .Take(200)
+                .ToListAsync(ct);
+            return candidates
+                .OrderByDescending(o => o.DeadlineType == DeadlineType.SpecificDate && o.EndDate.HasValue && o.EndDate.Value <= today.AddDays(10))
+                .ThenByDescending(o => o.FundingType == FundingType.FullyFunded)
+                .ThenByDescending(o => o.PublishDate)
+                .Take(DigestSize)
+                .Select(o => o.Id)
+                .ToList();
+        }
+
+        private static readonly string[] Numbers = { "1️⃣", "2️⃣", "3️⃣", "4️⃣", "5️⃣", "6️⃣", "7️⃣", "8️⃣", "9️⃣", "🔟" };
+
+        /// <summary>نص النشرة: سطر عنوان لكل فرصة، ثم ميزاتها وموعدها، ثم رابطها القصير.</summary>
+        public string FormatDigest(IReadOnlyList<Opportunity> items)
+        {
+            var sb = new System.Text.StringBuilder();
+            sb.Append("🟢 *فرص اليوم من فرص خضراء*\n\n");
+            for (var i = 0; i < items.Count; i++)
+            {
+                var o = items[i];
+                var line = new List<string>();
+                if (o.FundingType == FundingType.FullyFunded) line.Add("ممولة بالكامل");
+                if (o.LanguageRequirement == LanguageRequirement.None) line.Add("بدون شهادة لغة");
+                if (o.IsRemote) line.Add("عن بُعد");
+                line.Add(o.DeadlineType == DeadlineType.SpecificDate && o.EndDate.HasValue
+                    ? "حتى " + o.EndDate.Value.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture)
+                    : "مفتوح حتى إشعار آخر");
+                sb.Append(Numbers[i]).Append(" *").Append(Clean(o.TitleAr)).Append("*\n");
+                sb.Append(string.Join(" · ", line)).Append('\n');
+                sb.Append(ShareLinkBuilder.ShortUrl(SiteUrl, "ar", o.Id, "whatsapp-group")).Append("\n\n");
+            }
+            if (!string.IsNullOrEmpty(ChannelUrl))
+                sb.Append("📢 كل فرصة فور نشرها في قناتنا على واتساب:\n").Append(ChannelUrl).Append("\n\n");
+            sb.Append("🌐 كل الفرص: ").Append(SiteUrl);
+            return sb.ToString();
+        }
+
+        public WhatsAppDigestStatus DigestStatus()
+        {
+            var s = LoadState();
+            var today = s.DigestDay == ArabDay(UtcNow());
+            return new WhatsAppDigestStatus(GroupsEnabled, Groups, DigestHour, DigestSize, s.DigestDay,
+                today ? s.DigestSentTo : Array.Empty<string>(), today ? s.DigestIds : Array.Empty<int>(),
+                today ? s.DigestNote : null, s.DigestError, s.DigestErrorAt);
+        }
+
+        public async Task<IReadOnlyList<WhatsAppGroupInfo>> ListGroupsAsync(CancellationToken ct = default)
+        {
+            if (string.IsNullOrWhiteSpace(Token)) return Array.Empty<WhatsAppGroupInfo>();
+            var client = _http.CreateClient(HttpClientName);
+            using var req = new HttpRequestMessage(HttpMethod.Get, ApiBase + "/groups?count=100");
+            req.Headers.Authorization = new AuthenticationHeaderValue("Bearer", Token);
+            using var resp = await client.SendAsync(req, ct);
+            var text = await resp.Content.ReadAsStringAsync(ct);
+            if (!resp.IsSuccessStatusCode)
+                throw new InvalidOperationException($"Whapi {(int)resp.StatusCode}: {Truncate(text, 300)}");
+            return ParseGroups(text);
+        }
+
+        /// <summary>يقبل مصفوفة مباشرة أو كائنًا فيه groups/items/data. عدد الأعضاء من participants أو size إن وُجد.</summary>
+        public static IReadOnlyList<WhatsAppGroupInfo> ParseGroups(string json)
+        {
+            using var doc = JsonDocument.Parse(json);
+            var root = doc.RootElement;
+            JsonElement list = root;
+            if (root.ValueKind == JsonValueKind.Object)
+            {
+                foreach (var key in new[] { "groups", "items", "data" })
+                    if (root.TryGetProperty(key, out var v) && v.ValueKind == JsonValueKind.Array) { list = v; break; }
+            }
+            if (list.ValueKind != JsonValueKind.Array) return Array.Empty<WhatsAppGroupInfo>();
+
+            var result = new List<WhatsAppGroupInfo>();
+            foreach (var g in list.EnumerateArray())
+            {
+                var id = Str(g, "id");
+                if (string.IsNullOrEmpty(id)) continue;
+                int? count = null;
+                if (g.TryGetProperty("participants", out var p) && p.ValueKind == JsonValueKind.Array) count = p.GetArrayLength();
+                else if (g.TryGetProperty("size", out var sz) && sz.ValueKind == JsonValueKind.Number) count = sz.GetInt32();
+                result.Add(new WhatsAppGroupInfo(id, Str(g, "name") ?? Str(g, "subject") ?? "", count));
+            }
+            return result;
+        }
+
+        private async Task<(bool Ok, string? Error)> SendTextAsync(string to, string body, CancellationToken ct)
         {
             try
             {
                 var client = _http.CreateClient(HttpClientName);
                 using var req = new HttpRequestMessage(HttpMethod.Post, ApiBase + "/messages/text")
                 {
-                    Content = new StringContent(JsonSerializer.Serialize(new { to = Channel, body }), System.Text.Encoding.UTF8, "application/json")
+                    Content = new StringContent(JsonSerializer.Serialize(new { to, body }), System.Text.Encoding.UTF8, "application/json")
                 };
                 req.Headers.Authorization = new AuthenticationHeaderValue("Bearer", Token);
                 using var resp = await client.SendAsync(req, ct);

@@ -240,6 +240,153 @@ namespace Foras_Khadra.Tests
             Assert.Empty(WhatsAppChannelPoster.ParseChannels("{\"error\":\"nope\"}"));
         }
 
+        // ===== النشرة اليومية للجروبات =====
+
+        private static string BodyOf(string json)
+        {
+            using var doc = JsonDocument.Parse(json);
+            return doc.RootElement.GetProperty("body").GetString()!;
+        }
+
+        private static string ToOf(string json)
+        {
+            using var doc = JsonDocument.Parse(json);
+            return doc.RootElement.GetProperty("to").GetString()!;
+        }
+
+        [Fact]
+        public async Task DigestIsOffWithoutGroups()
+        {
+            Assert.False(Poster().GroupsEnabled);
+            _now = new DateTime(2026, 12, 16, 16, 0, 0, DateTimeKind.Utc); // 7 مساءً بتوقيت مكة
+            Add(1, _now.AddHours(-1));
+            Assert.Equal(0, await Poster().PostDigestAsync());
+            Assert.Empty(_handler.Requests);
+        }
+
+        [Fact]
+        public async Task DigestWaitsForItsHourThenReachesOneGroupPerRunWithTheSameList()
+        {
+            _settings["WhatsApp:Groups"] = "111@g.us, 222@g.us";
+            _settings["WhatsApp:ChannelUrl"] = "https://whatsapp.com/channel/abc";
+            Add(1, _now.AddHours(-3), "منحة ألمانيا", FundingType.FullyFunded);
+            Add(2, _now.AddHours(-2), "تدريب عن بعد");
+
+            // 10 صباحًا بتوقيت مكة: قبل موعد النشرة (7 مساءً)
+            Assert.True(Poster().GroupsEnabled);
+            Assert.Equal(0, await Poster().PostDigestAsync());
+            Assert.Empty(_handler.Requests);
+
+            _now = new DateTime(2026, 12, 16, 16, 0, 0, DateTimeKind.Utc);
+            Assert.Equal(1, await Poster().PostDigestAsync());
+            Assert.Equal("111@g.us", ToOf(_handler.Requests[0].Body));
+            var body = BodyOf(_handler.Requests[0].Body);
+            Assert.Contains("*منحة ألمانيا*", body);
+            Assert.Contains("*تدريب عن بعد*", body);
+            Assert.Contains("https://x.test/o/1?utm_source=whatsapp-group", body);
+            Assert.Contains("https://whatsapp.com/channel/abc", body);
+            Assert.True(body.IndexOf("منحة ألمانيا", StringComparison.Ordinal) < body.IndexOf("تدريب عن بعد", StringComparison.Ordinal)); // الممولة أولًا
+
+            // فرصة جديدة بعد تجهيز النشرة لا تغيّرها: الجروب الثاني يصله النص نفسه
+            Add(3, _now.AddMinutes(1), "جديدة متأخرة");
+            _now = _now.AddMinutes(20);
+            Assert.Equal(1, await Poster().PostDigestAsync());
+            Assert.Equal("222@g.us", ToOf(_handler.Requests[1].Body));
+            Assert.Equal(body, BodyOf(_handler.Requests[1].Body));
+
+            // مرة واحدة في اليوم
+            _now = _now.AddMinutes(20);
+            Assert.Equal(0, await Poster().PostDigestAsync());
+            Assert.Equal(2, _handler.Requests.Count);
+            var status = Poster().DigestStatus();
+            Assert.Equal(2, status.SentToday.Count);
+            Assert.Equal(new[] { 1, 2 }, status.OpportunityIds);
+
+            // اليوم التالي: نشرة جديدة بفرص آخر 24 ساعة فقط
+            _now = new DateTime(2026, 12, 17, 16, 0, 0, DateTimeKind.Utc);
+            Assert.Equal(1, await Poster().PostDigestAsync());
+            var next = BodyOf(_handler.Requests[2].Body);
+            Assert.Contains("جديدة متأخرة", next);
+            Assert.DoesNotContain("منحة ألمانيا", next);
+        }
+
+        [Fact]
+        public async Task NoDigestOnADayWithNothingNew()
+        {
+            _settings["WhatsApp:Groups"] = "111@g.us";
+            Add(1, _now.AddDays(-3));
+            _now = new DateTime(2026, 12, 16, 16, 0, 0, DateTimeKind.Utc);
+            Assert.Equal(0, await Poster().PostDigestAsync());
+            Assert.Empty(_handler.Requests);
+            Assert.NotNull(Poster().DigestStatus().Note);
+        }
+
+        [Fact]
+        public async Task DigestKeepsTheSizeAndSkipsExpiredOrDrafts()
+        {
+            _settings["WhatsApp:Groups:0"] = "111@g.us"; // صيغة المصفوفة في JSON
+            _settings["WhatsApp:DigestSize"] = "2";
+            var today = _now.ToLocalTime().Date;
+            Add(1, _now.AddHours(-5), "عادية");
+            Add(2, _now.AddHours(-4), "ممولة", FundingType.FullyFunded);
+            Add(3, _now.AddHours(-3), "تغلق قريبًا", endDate: today.AddDays(3));
+            Add(4, _now.AddHours(-2), "منتهية", endDate: today.AddDays(-1));
+            Add(5, _now.AddHours(-1), "مسودة", status: OpportunityStatus.Draft);
+
+            _now = new DateTime(2026, 12, 16, 16, 0, 0, DateTimeKind.Utc);
+            Assert.Equal(1, await Poster().PostDigestAsync());
+            var body = BodyOf(_handler.Requests[0].Body);
+            Assert.Contains("تغلق قريبًا", body);
+            Assert.Contains("ممولة", body);
+            Assert.DoesNotContain("عادية", body);
+            Assert.DoesNotContain("منتهية", body);
+            Assert.DoesNotContain("مسودة", body);
+        }
+
+        [Fact]
+        public async Task FailedDigestIsRetriedForTheSameGroup()
+        {
+            _settings["WhatsApp:Groups"] = "111@g.us";
+            Add(1, _now.AddHours(-1));
+            _now = new DateTime(2026, 12, 16, 16, 0, 0, DateTimeKind.Utc);
+            _handler.Status = HttpStatusCode.Forbidden;
+            Assert.Equal(0, await Poster().PostDigestAsync());
+            Assert.StartsWith("403", Poster().DigestStatus().LastError);
+
+            _handler.Status = HttpStatusCode.OK;
+            _now = _now.AddMinutes(20);
+            Assert.Equal(1, await Poster().PostDigestAsync());
+            Assert.Equal("111@g.us", ToOf(_handler.Requests[^1].Body));
+            Assert.Null(Poster().DigestStatus().LastError);
+        }
+
+        [Fact]
+        public async Task ChannelAndDigestShareTheStateWithoutLosingEachOther()
+        {
+            _settings["WhatsApp:Groups"] = "111@g.us";
+            await StartAsync();
+            Add(1, _now.AddMinutes(1));
+            _now = new DateTime(2026, 12, 16, 16, 0, 0, DateTimeKind.Utc);
+            Assert.Equal(1, await Poster().PostNextAsync());
+            Assert.Equal(1, await Poster().PostDigestAsync());
+            Assert.Equal(1, Poster().Status().PostedToday);
+            Assert.Single(Poster().DigestStatus().SentToday);
+        }
+
+        [Fact]
+        public void ParsesGroupListShapes()
+        {
+            var wrapped = WhatsAppChannelPoster.ParseGroups("{\"groups\":[{\"id\":\"1@g.us\",\"name\":\"منح\",\"participants\":[{},{},{}]}],\"count\":1}");
+            var g = Assert.Single(wrapped);
+            Assert.Equal("1@g.us", g.Id);
+            Assert.Equal("منح", g.Name);
+            Assert.Equal(3, g.Participants);
+
+            var plain = WhatsAppChannelPoster.ParseGroups("[{\"id\":\"2@g.us\",\"subject\":\"x\",\"size\":40}]");
+            Assert.Equal(40, Assert.Single(plain).Participants);
+            Assert.Empty(WhatsAppChannelPoster.ParseGroups("{\"error\":\"nope\"}"));
+        }
+
         public void Dispose()
         {
             _db.Dispose();

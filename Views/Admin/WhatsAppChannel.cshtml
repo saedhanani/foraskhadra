@@ -5,6 +5,9 @@
     ViewData["HideNavAndFooter"] = true;
     var channels = ViewBag.Channels as IReadOnlyList<Foras_Khadra.Services.WhatsAppChannelInfo> ?? Array.Empty<Foras_Khadra.Services.WhatsAppChannelInfo>();
     var listError = ViewBag.ListError as string;
+    var groups = ViewBag.Groups as IReadOnlyList<Foras_Khadra.Services.WhatsAppGroupInfo> ?? Array.Empty<Foras_Khadra.Services.WhatsAppGroupInfo>();
+    var groupsError = ViewBag.GroupsError as string;
+    var digest = ViewBag.Digest as Foras_Khadra.Services.WhatsAppDigestStatus;
     string When(DateTime? utc) => utc.HasValue ? (utc.Value + Foras_Khadra.Services.WhatsAppChannelPoster.ArabOffset).ToString("yyyy-MM-dd HH:mm", CultureInfo.InvariantCulture) + " (مكة)" : "—";
 }
 
@@ -71,6 +74,76 @@
                         <td dir="ltr" class="text-start"><code>@c.Id</code></td>
                         <td>@(c.Role ?? "—")</td>
                         <td>@(c.Subscribers?.ToString("N0") ?? "—")</td>
+                    </tr>
+                }
+            </tbody>
+        </table>
+    }
+
+    @if (digest != null)
+    {
+        <h4 class="mt-5 mb-2">النشرة اليومية للجروبات</h4>
+        <p class="text-muted small">
+            رسالة واحدة يوميًا لكل جروب في WhatsApp:Groups، بعد الساعة @digest.DigestHour:00 بتوقيت مكة:
+            أفضل @digest.DigestSize فرص نُشرت في آخر 24 ساعة. تُرسل إلى جروب واحد كل 20 دقيقة.
+            الخطة المجانية في Whapi تسمح بـ5 محادثات في الشهر (القناة واحدة منها)، فيبقى 4 جروبات.
+        </p>
+        <div class="card mb-4">
+            <div class="card-body">
+                <table class="table table-sm mb-0">
+                    <tbody>
+                        <tr>
+                            <th style="width: 40%;">الحالة</th>
+                            <td>
+                                @if (digest.Enabled)
+                                {
+                                    <span class="badge bg-success">مفعَّلة</span>
+                                }
+                                else
+                                {
+                                    <span class="badge bg-secondary">معطَّلة</span>
+                                    <div class="small text-muted mt-1">تحتاج WhatsApp:Groups (معرّفات تنتهي بـ ‎@@g.us) في appsettings.production.json.</div>
+                                }
+                            </td>
+                        </tr>
+                        <tr><th>الجروبات المضبوطة</th><td dir="ltr" class="text-start">@(digest.Groups.Count == 0 ? "—" : string.Join(", ", digest.Groups))</td></tr>
+                        @if (digest.Groups.Count > 4)
+                        {
+                            <tr class="table-warning"><th>تنبيه</th><td>أكثر من 4 جروبات يتجاوز حد الخطة المجانية مع القناة.</td></tr>
+                        }
+                        <tr><th>نشرة اليوم</th><td>@(digest.OpportunityIds.Count == 0 ? (digest.Note ?? "لم تُجهَّز بعد") : "الفرص " + string.Join("، ", digest.OpportunityIds))</td></tr>
+                        <tr><th>أُرسلت اليوم إلى</th><td>@digest.SentToday.Count من @digest.Groups.Count</td></tr>
+                        @if (!string.IsNullOrEmpty(digest.LastError))
+                        {
+                            <tr class="table-danger"><th>آخر خطأ</th><td><span dir="ltr">@digest.LastError</span><div class="small text-muted">@When(digest.LastErrorAt) — تُعاد المحاولة تلقائيًا كل 20 دقيقة.</div></td></tr>
+                        }
+                    </tbody>
+                </table>
+            </div>
+        </div>
+    }
+
+    <h4 class="mb-2">الجروبات التي فيها الرقم المربوط</h4>
+    <p class="text-muted small">انسخ معرّفات الجروبات (تنتهي بـ ‎@@g.us) وضعها في WhatsApp:Groups.</p>
+    @if (!string.IsNullOrEmpty(groupsError))
+    {
+        <div class="alert alert-warning" dir="ltr">@groupsError</div>
+    }
+    else if (groups.Count == 0)
+    {
+        <div class="alert alert-light">لا جروبات (أو لم يُضبط رمز Whapi بعد).</div>
+    }
+    else
+    {
+        <table class="table table-sm">
+            <thead><tr><th>الاسم</th><th>المعرّف</th><th>الأعضاء</th></tr></thead>
+            <tbody>
+                @foreach (var g in groups)
+                {
+                    <tr>
+                        <td>@g.Name</td>
+                        <td dir="ltr" class="text-start"><code>@g.Id</code></td>
+                        <td>@(g.Participants?.ToString("N0") ?? "—")</td>
                     </tr>
                 }
             </tbody>

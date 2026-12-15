@@ -441,6 +441,14 @@ namespace Foras_Khadra.Controllers
             catch (Exception ex) when (ex is not OperationCanceledException) { listError = ex.Message; }
             ViewBag.Channels = channels;
             ViewBag.ListError = listError;
+
+            IReadOnlyList<WhatsAppGroupInfo> groups = Array.Empty<WhatsAppGroupInfo>();
+            string? groupsError = null;
+            try { groups = await poster.ListGroupsAsync(HttpContext.RequestAborted); }
+            catch (Exception ex) when (ex is not OperationCanceledException) { groupsError = ex.Message; }
+            ViewBag.Groups = groups;
+            ViewBag.GroupsError = groupsError;
+            ViewBag.Digest = poster.DigestStatus();
             return View(poster.Status());
         }
 

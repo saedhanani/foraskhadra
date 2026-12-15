@@ -57,6 +57,12 @@ namespace Foras_Khadra.Services
                         try { await whatsApp.PostNextAsync(stoppingToken); }
                         catch (Exception ex) when (ex is not OperationCanceledException) { _logger.LogWarning(ex, "WhatsApp channel posting failed"); }
                     }
+                    // النشرة اليومية لجروبات واتساب (WhatsApp:Groups): جروب واحد في الدورة
+                    if (whatsApp.GroupsEnabled)
+                    {
+                        try { await whatsApp.PostDigestAsync(stoppingToken); }
+                        catch (Exception ex) when (ex is not OperationCanceledException) { _logger.LogWarning(ex, "WhatsApp group digest failed"); }
+                    }
                     // IndexNow (خطة النمو 0.2): الفرص الجديدة تصل Bing خلال دقائق؛ على الإنتاج فقط
                     var indexNow = scope.ServiceProvider.GetRequiredService<IIndexNowSubmitter>();
                     if (indexNow.Enabled)
