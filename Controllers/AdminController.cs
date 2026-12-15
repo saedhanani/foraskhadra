@@ -432,6 +432,18 @@ namespace Foras_Khadra.Controllers
             return RedirectToAction(nameof(ResendConfirmations));
         }
 
+        /// <summary>حالة ناشر قناة واتساب، والقنوات التي يديرها الرقم المربوط (لمعرفة معرّف القناة).</summary>
+        public async Task<IActionResult> WhatsAppChannel([FromServices] IWhatsAppChannelPoster poster)
+        {
+            IReadOnlyList<WhatsAppChannelInfo> channels = Array.Empty<WhatsAppChannelInfo>();
+            string? listError = null;
+            try { channels = await poster.ListChannelsAsync(HttpContext.RequestAborted); }
+            catch (Exception ex) when (ex is not OperationCanceledException) { listError = ex.Message; }
+            ViewBag.Channels = channels;
+            ViewBag.ListError = listError;
+            return View(poster.Status());
+        }
+
         /// <summary>دفعة يدوية واحدة لتجربة الرسالة قبل ترك الحملة تعمل وحدها.</summary>
         [HttpPost]
         public async Task<IActionResult> SendResendBatch(int count, [FromServices] IConfirmationResend resend)

@@ -1,0 +1,81 @@
+@model Foras_Khadra.Services.WhatsAppPosterStatus
+@using System.Globalization
+@{
+    ViewData["Title"] = "قناة واتساب";
+    ViewData["HideNavAndFooter"] = true;
+    var channels = ViewBag.Channels as IReadOnlyList<Foras_Khadra.Services.WhatsAppChannelInfo> ?? Array.Empty<Foras_Khadra.Services.WhatsAppChannelInfo>();
+    var listError = ViewBag.ListError as string;
+    string When(DateTime? utc) => utc.HasValue ? (utc.Value + Foras_Khadra.Services.WhatsAppChannelPoster.ArabOffset).ToString("yyyy-MM-dd HH:mm", CultureInfo.InvariantCulture) + " (مكة)" : "—";
+}
+
+<div class="container py-5" dir="rtl" style="max-width: 820px;">
+    <h2 class="mb-3">@ViewData["Title"]</h2>
+
+    <p class="text-muted">
+        ينشر الموقع كل فرصة جديدة في قناة واتساب تلقائيًا عبر خدمة Whapi.Cloud، من رقم ثانٍ مشرف في القناة.
+        النشر هادئ عمدًا لتقليل خطر حظر ذلك الرقم: منشور واحد كل @Model.MinGapMinutes دقيقة على الأقل،
+        و@Model.MaxPerDay منشورات في اليوم كحد أقصى، ولا نشر من 11 ليلًا حتى 8 صباحًا بتوقيت مكة.
+        حين تكثر الفرص تُقدَّم التي يقترب موعدها ثم الممولة بالكامل، وما لم يُنشر خلال يومين من نشره في الموقع يُترك.
+    </p>
+
+    <div class="card mb-4">
+        <div class="card-body">
+            <table class="table table-sm mb-0">
+                <tbody>
+                    <tr>
+                        <th style="width: 40%;">الحالة</th>
+                        <td>
+                            @if (Model.Enabled)
+                            {
+                                <span class="badge bg-success">مفعَّل</span>
+                            }
+                            else
+                            {
+                                <span class="badge bg-secondary">معطَّل</span>
+                                <div class="small text-muted mt-1">يحتاج WhatsApp:Whapi:Token وWhatsApp:ChannelId في appsettings.production.json.</div>
+                            }
+                        </td>
+                    </tr>
+                    <tr><th>معرّف القناة</th><td dir="ltr" class="text-start">@(Model.ChannelId ?? "—")</td></tr>
+                    <tr><th>بدأ العمل</th><td>@When(Model.StartedAt)</td></tr>
+                    <tr><th>آخر منشور</th><td>@When(Model.LastPostedAt) @if (Model.LastOpportunityId > 0) { <span class="text-muted">— الفرصة @Model.LastOpportunityId</span> }</td></tr>
+                    <tr><th>منشورات اليوم</th><td>@Model.PostedToday من @Model.MaxPerDay</td></tr>
+                    @if (!string.IsNullOrEmpty(Model.LastError))
+                    {
+                        <tr class="table-danger"><th>آخر خطأ</th><td><span dir="ltr">@Model.LastError</span><div class="small text-muted">@When(Model.LastErrorAt) — تُعاد المحاولة تلقائيًا كل 20 دقيقة.</div></td></tr>
+                    }
+                </tbody>
+            </table>
+        </div>
+    </div>
+
+    <h4 class="mb-2">القنوات التي يديرها الرقم المربوط</h4>
+    <p class="text-muted small">انسخ معرّف قناتكم (ينتهي بـ ‎@@newsletter) وضعه في WhatsApp:ChannelId.</p>
+    @if (!string.IsNullOrEmpty(listError))
+    {
+        <div class="alert alert-warning" dir="ltr">@listError</div>
+    }
+    else if (channels.Count == 0)
+    {
+        <div class="alert alert-light">لا قنوات (أو لم يُضبط رمز Whapi بعد).</div>
+    }
+    else
+    {
+        <table class="table table-sm">
+            <thead><tr><th>الاسم</th><th>المعرّف</th><th>الدور</th><th>المتابعون</th></tr></thead>
+            <tbody>
+                @foreach (var c in channels)
+                {
+                    <tr>
+                        <td>@c.Name</td>
+                        <td dir="ltr" class="text-start"><code>@c.Id</code></td>
+                        <td>@(c.Role ?? "—")</td>
+                        <td>@(c.Subscribers?.ToString("N0") ?? "—")</td>
+                    </tr>
+                }
+            </tbody>
+        </table>
+    }
+
+    <a asp-action="Dashboard" class="btn btn-outline-secondary mt-3">العودة إلى لوحة الإدارة</a>
+</div>

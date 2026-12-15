@@ -142,6 +142,8 @@ builder.Services.AddScoped<IOrgReachReport, OrgReachReport>();
 builder.Services.AddScoped<IBoostService, BoostService>();
 builder.Services.AddHttpClient(TelegramPoster.HttpClientName, c => c.Timeout = TimeSpan.FromSeconds(20));
 builder.Services.AddScoped<ITelegramPoster, TelegramPoster>();
+builder.Services.AddHttpClient(WhatsAppChannelPoster.HttpClientName, c => c.Timeout = TimeSpan.FromSeconds(30));
+builder.Services.AddScoped<IWhatsAppChannelPoster, WhatsAppChannelPoster>();
 // خطة النمو 0.2: إبلاغ Bing ومحركات IndexNow بكل فرصة جديدة (الإنتاج فقط؛ المفتاح يُولَّد تلقائيًا)
 builder.Services.AddHttpClient(IndexNowSubmitter.HttpClientName, c => c.Timeout = TimeSpan.FromSeconds(20));
 builder.Services.AddScoped<IIndexNowSubmitter, IndexNowSubmitter>();
