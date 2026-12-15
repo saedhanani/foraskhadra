@@ -41,7 +41,7 @@ namespace Foras_Khadra.Helpers
             string T(string ar, string en, string fr) => lang == "en" ? en : lang == "fr" ? fr : ar;
             var opp = n.Opportunity;
             var oppTitle = opp == null ? null : lang switch { "en" => opp.TitleEn, "fr" => opp.TitleFr, _ => opp.TitleAr };
-            var oppUrl = opp == null ? null : $"/Opportunity/Details/{opp.Id}/{Uri.EscapeDataString(SlugHelper.Make(oppTitle))}";
+            var oppUrl = opp == null ? null : ShortLinks.OpportunityPath(opp.Id);
             var tag = $"n{n.Id}";
 
             switch (n.Kind)

@@ -29,7 +29,7 @@
     Model.TitleFr;
     ViewData["Title"] = articleTitle;
 
-    // ===== SEO: وصف الصفحة وصورتها ورابطها القانوني (بالـ slug) وبيانات Article المنظمة =====
+    // ===== SEO: وصف الصفحة وصورتها ورابطها القانوني القصير وبيانات Article المنظمة =====
     var articleContent = culture == "ar" ? Model.ContentAr : culture == "en" ? Model.ContentEn : Model.ContentFr;
     var plainContent = System.Text.RegularExpressions.Regex.Replace(
         System.Net.WebUtility.HtmlDecode(System.Text.RegularExpressions.Regex.Replace(articleContent ?? "", "<.*?>", " ")), @"\s+", " ").Trim();
@@ -38,7 +38,7 @@
     if (!string.IsNullOrEmpty(Model.ImagePath)) ViewData["OgImage"] = Model.ImagePath;
 
     var canonicalUrl = $"{req.Scheme}://{req.Host}{req.PathBase}"
-        + Url.Action("Details", "Articles", new { id = Model.Id, slug = SlugHelper.Make(articleTitle) });
+        + Url.Action("Details", "Articles", new { id = Model.Id });
     ViewData["Canonical"] = canonicalUrl;
 
     var articleJson = System.Text.Json.JsonSerializer.Serialize(new Dictionary<string, object?>
@@ -177,7 +177,7 @@
                                     ? $"background-image:url('{a.ImagePath}')"
                                     : "background:#0f172a;"; // غامق في حال لا يوجد صورة
 
-                                    <a class="readalso-card" asp-action="Details" asp-route-id="@a.Id" asp-route-slug="@SlugHelper.Make(a.TitleAr)" style="@bgStyle">
+                                    <a class="readalso-card" asp-action="Details" asp-route-id="@a.Id" style="@bgStyle">
 
                                         <div class="readalso-overlay"></div>
 

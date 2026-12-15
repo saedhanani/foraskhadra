@@ -144,7 +144,7 @@
     }
 
     <div class="prep-links">
-        <a href="@Url.Action("Details", "Opportunity", new { id = opp.Id, slug = SlugHelper.Make(title) })"><i class="bi bi-box-arrow-up-right"></i> @T("صفحة الفرصة", "Opportunity page", "Page de l'opportunité")</a>
+        <a href="@Url.Action("Details", "Opportunity", new { id = opp.Id })"><i class="bi bi-box-arrow-up-right"></i> @T("صفحة الفرصة", "Opportunity page", "Page de l'opportunité")</a>
         <a href="@Url.Action("Dashboard", "User")"><i class="bi bi-house"></i> @T("العودة إلى صفحتي", "Back to My page", "Retour à Ma page")</a>
     </div>
 </div>

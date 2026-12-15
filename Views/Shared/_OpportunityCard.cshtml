@@ -59,7 +59,7 @@
     <span class="opp-status @statusClass">@statusText</span>
 
     <div class="opp-info-row">
-        <a href="@Url.Action("Details", "Opportunity", new { id = opp.Id, slug = SlugHelper.Make(title) })" class="btn-details">
+        <a href="@Url.Action("Details", "Opportunity", new { id = opp.Id })" class="btn-details">
             @(lang == "en" ? "View details" : lang == "fr" ? "Voir les détails" : "عرض التفاصيل")
         </a>
         @await Html.PartialAsync("_SaveButton", (opp.Id, Model.Saved))

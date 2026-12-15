@@ -8,7 +8,7 @@
     var opp = Model.Opportunity;
 }
 <article class="my-row @(Model.Deadline.IsExpired && Model.Status == ApplicationStatus.NotApplied ? "my-row--expired" : "")">
-    <a class="my-row__main" href="@Url.Action("Details", "Opportunity", new { id = opp.Id, slug = SlugHelper.Make(Model.Title) })">
+    <a class="my-row__main" href="@Url.Action("Details", "Opportunity", new { id = opp.Id })">
         <span class="my-row__thumb">
             @if (!string.IsNullOrEmpty(opp.ImagePath))
             {

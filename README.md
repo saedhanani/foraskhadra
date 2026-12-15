@@ -58,7 +58,7 @@ dotnet test
 - صفحة `/Home/News` (قائمة "نشاطاتنا" المنسدلة ← "جميع نشاطاتنا"): بانر بأرقام الأثر (جدول `ImpactStats`، تُحرَّر من لوحة التحكم ← Activities ← "أرقام الأثر"، وتُزرع من ملف الشركاء 2026 عند أول تشغيل؛ هجرة `ImpactStats` → `Migrations/Sql/2026-10-impact-stats.sql`)، ثم بطاقات المشاريع الرائدة، ثم النشاطات (القادمة فالسابقة) مع فلتر بالمشروع `?program=slug`، ثم دعوة للشراكة (`_PartnerCta`).
 - **المشاريع الرائدة** (`FlagshipProgram`): لكل مشروع صفحة `/Programs/{slug}` (بانر بصورة، رقم أبرز، تعريف، أرقام، محطات، مخرجات، معرض، نشاطاته، بقية المشاريع) وبند في القائمة المنسدلة (`Services/ProgramMenu`، مخزّن مؤقتًا 10 دقائق ويُلغى عند الحفظ). الإدارة من لوحة التحكم ← Activities ← المشاريع الرائدة (`ProgramsController`). الأرقام والمحطات والمعرض تُخزَّن JSON في `StatsJson/TimelineJson/GalleryJson`.
 - المشاريع الثلاثة (RCOY MENA، قمة صنّاع المحتوى، برنامج بناء القدرات) تُزرع تلقائيًا عند أول تشغيل إذا كان الجدول فارغًا (`Data/FlagshipProgramSeeder`، صورها في `wwwroot/images/programs`).
-- النشاط يمكن ربطه بمشروع (`Activity.ProgramId`) فيظهر في صفحة المشروع وبوسم على بطاقته. صفحة تفاصيل النشاط `/Activities/Details/{id}/{slug}` مع بيانات `Event` المنظمة.
+- النشاط يمكن ربطه بمشروع (`Activity.ProgramId`) فيظهر في صفحة المشروع وبوسم على بطاقته. صفحة تفاصيل النشاط `/e/{id}` مع بيانات `Event` المنظمة.
 - الجداول: `Activities` (هجرة `20261028184220_Activities` → `Migrations/Sql/2026-10-activities.sql`) و`FlagshipPrograms` + `Activities.ProgramId` (هجرة `20261028191535_FlagshipPrograms` → `Migrations/Sql/2026-10-flagship-programs.sql`). شغّلهما بالترتيب على الإنتاج قبل النشر.
 
 ## الفرص المحفوظة
@@ -97,7 +97,7 @@ dotnet test
 
 - `_Layout` يُخرج العنوان والوصف والرابط القانوني ووسوم Open Graph/Twitter؛ الصفحة تضبط `ViewData["Description"]`, `["OgImage"]`, `["Canonical"]`, `["OgType"]` وما لم تضبطه يأخذ القيمة العامة.
 - `GET /sitemap.xml` و`GET /robots.txt` من `SeoController` (الفرص المنشورة والمقالات والصفحات الثابتة).
-- روابط التفاصيل تحمل slug من العنوان: `/Opportunity/Details/{id}/{slug}` و`/Articles/Details/{id}/{slug}` (`Helpers/SlugHelper`)؛ المقطع الأخير تجميلي والمعرّف هو الحاكم.
+- روابط التفاصيل قصيرة بالرقم وهي الروابط الرسمية: `/o/{id}` فرصة، `/a/{id}` مقال، `/e/{id}` نشاط (`Helpers/ShortLinks`، المسارات في `Program.cs`)؛ الروابط الطويلة القديمة `/Opportunity/Details/{id}/{slug}` تتحول إليها 301. السبب: العنوان العربي في الرابط يصير مئات الرموز عند اللصق في واتساب.
 - صفحة الفرصة تُخرج JSON-LD من نوع `JobPosting` للوظائف والتدريب، وصفحة المقال `Article`.
 
 ## النشر

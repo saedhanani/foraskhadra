@@ -37,7 +37,7 @@ else
             {
                 prepHint = T($" · ملفك جاهز {card.Percent}% فقط", $" · your file is only {card.Percent}% ready", $" · dossier prêt à {card.Percent} % seulement");
             }
-            <a class="notif-item @unread" href="@Url.Action("Details", "Opportunity", new { id = n.OpportunityId, slug = SlugHelper.Make(title) })">
+            <a class="notif-item @unread" href="@Url.Action("Details", "Opportunity", new { id = n.OpportunityId })">
                 <i class="bi bi-alarm notif-ico orange"></i>
                 <span>@T("فرصتك المحفوظة ", "Your saved opportunity ", "Votre opportunité enregistrée ")<b>@title</b> — @when@prepHint</span>
             </a>
@@ -68,7 +68,7 @@ else
         else if (n.Kind == NotificationKind.CycleReopened && n.Opportunity != null)
         {
             var title = lang switch { "en" => n.Opportunity.TitleEn, "fr" => n.Opportunity.TitleFr, _ => n.Opportunity.TitleAr };
-            <a class="notif-item @unread" href="@Url.Action("Details", "Opportunity", new { id = n.OpportunityId, slug = SlugHelper.Make(title) })">
+            <a class="notif-item @unread" href="@Url.Action("Details", "Opportunity", new { id = n.OpportunityId })">
                 <i class="bi bi-arrow-repeat notif-ico green"></i>
                 <span>@T("فُتحت دورة جديدة من الفرصة التي تراقبها: ", "A new cycle opened for the opportunity you're watching: ", "Une nouvelle session s'est ouverte pour l'opportunité suivie : ")<b>@title</b></span>
             </a>
@@ -107,7 +107,7 @@ else
         else if (n.Kind == NotificationKind.BoostedMatch && n.Opportunity != null)
         {
             var title = lang switch { "en" => n.Opportunity.TitleEn, "fr" => n.Opportunity.TitleFr, _ => n.Opportunity.TitleAr };
-            <a class="notif-item @unread" href="@Url.Action("Details", "Opportunity", new { id = n.OpportunityId, slug = SlugHelper.Make(title) })">
+            <a class="notif-item @unread" href="@Url.Action("Details", "Opportunity", new { id = n.OpportunityId })">
                 <i class="bi bi-bullseye notif-ico orange"></i>
                 <span>@T("فرصة تنطبق عليك شروطها: ", "You qualify for: ", "Vous êtes éligible à : ")<b>@title</b></span>
             </a>
@@ -115,7 +115,7 @@ else
         else if (n.Kind == NotificationKind.OrganizationPublished && n.Opportunity != null)
         {
             var title = lang switch { "en" => n.Opportunity.TitleEn, "fr" => n.Opportunity.TitleFr, _ => n.Opportunity.TitleAr };
-            <a class="notif-item @unread" href="@Url.Action("Details", "Opportunity", new { id = n.OpportunityId, slug = SlugHelper.Make(title) })">
+            <a class="notif-item @unread" href="@Url.Action("Details", "Opportunity", new { id = n.OpportunityId })">
                 <i class="bi bi-building-check notif-ico green"></i>
                 <span>@T("جديد من ", "New from ", "Nouveau de ")<b>@n.Label</b>: @title</span>
             </a>

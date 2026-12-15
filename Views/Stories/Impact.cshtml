@@ -49,7 +49,7 @@
                             <b>@(string.IsNullOrEmpty(s.ShownName) ? T("عضو من فرص خضراء", "A Foras Khadra member", "Un membre de Foras Khadra") : s.ShownName)</b>
                             @if (!string.IsNullOrEmpty(program))
                             {
-                                <span>@T("قُبل في", "Accepted into", "Admis à") @(s.Opportunity != null ? Html.ActionLink(program, "Details", "Opportunity", new { id = s.Opportunity.Id, slug = SlugHelper.Make(program) }, null) : Html.Raw(Html.Encode(program)))</span>
+                                <span>@T("قُبل في", "Accepted into", "Admis à") @(s.Opportunity != null ? Html.ActionLink(program, "Details", "Opportunity", new { id = s.Opportunity.Id }, null) : Html.Raw(Html.Encode(program)))</span>
                             }
                         </header>
                         <p>@s.Story</p>

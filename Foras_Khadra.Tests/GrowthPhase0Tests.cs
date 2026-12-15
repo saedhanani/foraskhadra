@@ -161,11 +161,11 @@ namespace Foras_Khadra.Tests
             Assert.False(IndexNowSubmitter.IsValidKey("has space in the key"));
             Assert.False(IndexNowSubmitter.IsValidKey(null));
 
-            var urls = IndexNowSubmitter.UrlsFor("https://x.test", 7, "منحة 2027").ToList();
+            var urls = IndexNowSubmitter.UrlsFor("https://x.test", 7).ToList();
             Assert.Equal(3, urls.Count);
-            Assert.StartsWith("https://x.test/Opportunity/Details/7/", urls[0]);
-            Assert.StartsWith("https://x.test/en/Opportunity/Details/7/", urls[1]);
-            Assert.StartsWith("https://x.test/fr/Opportunity/Details/7/", urls[2]);
+            Assert.Equal("https://x.test/o/7", urls[0]);
+            Assert.Equal("https://x.test/en/o/7", urls[1]);
+            Assert.Equal("https://x.test/fr/o/7", urls[2]);
         }
     }
 

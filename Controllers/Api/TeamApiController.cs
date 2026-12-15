@@ -86,7 +86,7 @@ namespace Foras_Khadra.Controllers.Api
             pipeId = o.PipeId,
             aiGenerated = o.AiGenerated,
             publishDate = o.PublishDate.ToString("yyyy-MM-dd", System.Globalization.CultureInfo.InvariantCulture),
-            detailsUrl = $"{BaseUrl}/Opportunity/Details/{o.Id}",
+            detailsUrl = BaseUrl + ShortLinks.OpportunityPath(o.Id),
             editUrl = $"{BaseUrl}/Opportunity/Edit/{o.Id}",
             fundingType = o.FundingType.ToString(),
             degreeLevels = DegreeNames(o.DegreeLevels),

@@ -63,6 +63,8 @@ namespace Foras_Khadra.Tests
         [InlineData("/", true)]
         [InlineData("/en/Home/AboutUs", true)]
         [InlineData("/Opportunity/Details/12/some-slug", true)]
+        [InlineData("/o/12", true)]
+        [InlineData("/en/a/7", true)]
         [InlineData("/api/v1/opportunities", false)]
         [InlineData("/go/12", false)]
         [InlineData("/sitemap.xml", false)]

@@ -106,7 +106,7 @@ namespace Foras_Khadra.Controllers
 
             // lastmod = آخر تعديل إن وُجد (تصحيح موعد، تحديث شروط)، وإلا تاريخ النشر
             foreach (var o in opportunities)
-                Add(Url.Action("Details", "Opportunity", new { id = o.Id, slug = SlugHelper.Make(o.TitleAr) })!,
+                Add(Url.Action("Details", "Opportunity", new { id = o.Id })!,
                     o.UpdatedAt.HasValue && o.UpdatedAt.Value > o.PublishDate ? o.UpdatedAt.Value : o.PublishDate, "weekly", "0.8");
 
             var articles = await _context.Articles
@@ -116,7 +116,7 @@ namespace Foras_Khadra.Controllers
                 .ToListAsync();
 
             foreach (var a in articles)
-                Add(Url.Action("Details", "Articles", new { id = a.Id, slug = SlugHelper.Make(a.TitleAr) })!, a.PublishDate, "monthly", "0.6");
+                Add(Url.Action("Details", "Articles", new { id = a.Id })!, a.PublishDate, "monthly", "0.6");
 
             var activities = await _context.Activities
                 .AsNoTracking()
@@ -126,7 +126,7 @@ namespace Foras_Khadra.Controllers
                 .ToListAsync();
 
             foreach (var a in activities)
-                Add(Url.Action("Details", "Activities", new { id = a.Id, slug = SlugHelper.Make(a.TitleAr) })!, a.StartDate, "monthly", "0.6");
+                Add(Url.Action("Details", "Activities", new { id = a.Id })!, a.StartDate, "monthly", "0.6");
 
             var programs = await _context.FlagshipPrograms
                 .AsNoTracking()

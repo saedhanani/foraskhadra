@@ -12,7 +12,7 @@
     ViewData["OgType"] = "article";
     if (!string.IsNullOrEmpty(Model.ImagePath)) ViewData["OgImage"] = Model.ImagePath;
     var canonicalUrl = $"{Context.Request.Scheme}://{Context.Request.Host}{Context.Request.PathBase}"
-        + Url.Action("Details", "Activities", new { id = Model.Id, slug = SlugHelper.Make(title) });
+        + Url.Action("Details", "Activities", new { id = Model.Id });
     ViewData["Canonical"] = canonicalUrl;
 
     var dateText = Model.EndDate.HasValue && Model.EndDate.Value.Date != Model.StartDate.Date

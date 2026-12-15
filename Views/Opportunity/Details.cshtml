@@ -45,7 +45,7 @@
         _ => Model.TitleAr
     };
 
-    // ===== SEO: وصف الصفحة وصورتها ورابطها القانوني (بالـ slug) وبيانات JobPosting المنظمة =====
+    // ===== SEO: وصف الصفحة وصورتها ورابطها القانوني القصير وبيانات JobPosting المنظمة =====
     string seoDescriptionHtml = lang switch { "en" => Model.DescriptionEn, "fr" => Model.DescriptionFr, _ => Model.DescriptionAr };
     string seoDetailsHtml = lang switch { "en" => Model.DetailsEn, "fr" => Model.DetailsFr, _ => Model.DetailsAr };
     string Plain(string? html) => System.Text.RegularExpressions.Regex.Replace(
@@ -58,7 +58,7 @@
     if (!string.IsNullOrEmpty(Model.ImagePath)) ViewData["OgImage"] = Model.ImagePath;
 
     var siteBase = $"{Context.Request.Scheme}://{Context.Request.Host}{Context.Request.PathBase}";
-    var canonicalUrl = siteBase + Url.Action("Details", "Opportunity", new { id = Model.Id, slug = SlugHelper.Make(title) });
+    var canonicalUrl = siteBase + Url.Action("Details", "Opportunity", new { id = Model.Id });
     ViewData["Canonical"] = canonicalUrl;
 
     // مسار التنقل: الرئيسية ← صفحة النوع ← الفرصة (ظاهر للزائر، وBreadcrumbList لمحركات البحث)
@@ -512,7 +512,7 @@
                 {
                     var sTitle = s.Title(lang);
                     var sFunding = OpportunitySeo.FundingLabel(s.FundingType, lang);
-                    <a class="similar-item" href="@Url.Action("Details", "Opportunity", new { id = s.Id, slug = SlugHelper.Make(sTitle) })">
+                    <a class="similar-item" href="@Url.Action("Details", "Opportunity", new { id = s.Id })">
                         @if (!string.IsNullOrEmpty(s.ImagePath))
                         {
                             <img src="@s.ImagePath" alt="" loading="lazy" width="96" height="72" />

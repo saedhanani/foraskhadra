@@ -74,7 +74,7 @@
                 @if (Model.Open.Count == 0)
                 {
                     <p class="guide-note">@T("لا شيء مفتوح الآن.", "Nothing open right now.", "Rien d'ouvert pour l'instant.")
-                        @if (Model.LastCycle != null) { var lt = lang == "en" ? Model.LastCycle.TitleEn : lang == "fr" ? Model.LastCycle.TitleFr : Model.LastCycle.TitleAr; <a href="@Url.Action("Details", "Opportunity", new { id = Model.LastCycle.Id, slug = SlugHelper.Make(lt) })">@T("آخر دورة →", "Last cycle →", "Dernier cycle →")</a> }
+                        @if (Model.LastCycle != null) { var lt = lang == "en" ? Model.LastCycle.TitleEn : lang == "fr" ? Model.LastCycle.TitleFr : Model.LastCycle.TitleAr; <a href="@Url.Action("Details", "Opportunity", new { id = Model.LastCycle.Id })">@T("آخر دورة →", "Last cycle →", "Dernier cycle →")</a> }
                     </p>
                 }
                 else
@@ -84,7 +84,7 @@
                         {
                             var t = lang == "en" ? o.TitleEn : lang == "fr" ? o.TitleFr : o.TitleAr;
                             var d = DeadlineInfo.For(o, lang);
-                            <li><a href="@Url.Action("Details", "Opportunity", new { id = o.Id, slug = SlugHelper.Make(t) })">@t</a><small class="@d.CssClass">@d.Label</small></li>
+                            <li><a href="@Url.Action("Details", "Opportunity", new { id = o.Id })">@t</a><small class="@d.CssClass">@d.Label</small></li>
                         }
                     </ul>
                 }

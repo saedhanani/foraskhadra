@@ -83,7 +83,7 @@
                 var title = lang switch { "en" => opp.TitleEn, "fr" => opp.TitleFr, _ => opp.TitleAr };
                 var days = (opp.EndDate!.Value.Date - DateTime.Now.Date).Days;
                 <div class="wk-deadline">
-                    <a href="@Url.Action("Details", "Opportunity", new { id = opp.Id, slug = SlugHelper.Make(title) })">@title</a>
+                    <a href="@Url.Action("Details", "Opportunity", new { id = opp.Id })">@title</a>
                     <span class="days">@(days == 0 ? T("اليوم!", "today!", "aujourd'hui !") : days == 1 ? T("غدًا", "tomorrow", "demain") : T($"بعد {days} أيام", $"in {days} days", $"dans {days} jours"))</span>
                     <a class="prep" href="@Url.Action("Prepare", "Tracker", new { id = opp.Id })"><i class="bi bi-clipboard-check"></i> @T("رفيق التقديم", "Companion", "Compagnon")</a>
                 </div>

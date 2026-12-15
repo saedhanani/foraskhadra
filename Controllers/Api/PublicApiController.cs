@@ -53,7 +53,7 @@ namespace Foras_Khadra.Controllers.Api
             endDate = o.EndDate,
             countries = (o.AvailableCountries ?? new List<Country>()).Select(c => Localized(c.NameAr, c.NameEn, c.NameFr)),
             image = Absolute(o.ImagePath),
-            url = BaseUrl + Url.Action("Details", "Opportunity", new { id = o.Id, slug = SlugHelper.Make(o.TitleAr) }),
+            url = BaseUrl + Url.Action("Details", "Opportunity", new { id = o.Id }),
             applyLink = o.ApplyLink,
             publishedBy = string.Equals(o.PublishedBy, "admin", StringComparison.OrdinalIgnoreCase) ? "فرص خضراء" : o.PublishedBy
         };
@@ -120,7 +120,7 @@ namespace Foras_Khadra.Controllers.Api
             author = a.Author,
             publishDate = a.PublishDate,
             image = Absolute(a.ImagePath),
-            url = BaseUrl + Url.Action("Details", "Articles", new { id = a.Id, slug = SlugHelper.Make(a.TitleAr) })
+            url = BaseUrl + Url.Action("Details", "Articles", new { id = a.Id })
         };
 
         [HttpGet("articles")]

@@ -214,13 +214,13 @@ namespace Foras_Khadra.Tests.Integration
 
             var viaScholarship = await guest.GetAsync($"/go/{scholarship}");
             Assert.Equal(HttpStatusCode.Found, viaScholarship.StatusCode);
-            Assert.Equal($"/Account/Login?returnUrl=%2FOpportunity%2FDetails%2F{scholarship}", viaScholarship.Headers.Location!.ToString());
+            Assert.Equal($"/Account/Login?returnUrl=%2Fo%2F{scholarship}", viaScholarship.Headers.Location!.ToString());
             Assert.Equal(0, _site.InDb(db => db.OpportunityDailyStats.Where(s => s.OpportunityId == scholarship).Sum(s => s.ApplyClicks)));
 
             Assert.Equal(HttpStatusCode.NotFound, (await guest.GetAsync($"/go/{draft}")).StatusCode);
             Assert.Equal(HttpStatusCode.NotFound, (await guest.GetAsync("/go/999999")).StatusCode);
 
-            var details = await guest.GetAsync($"/Opportunity/Details/{job}");
+            var details = await guest.GetAsync($"/o/{job}");
             Assert.Equal(HttpStatusCode.OK, details.StatusCode);
             Assert.Contains("/go/" + job, await details.Content.ReadAsStringAsync()); // رابط التقديم ظاهر للزائر في الوظائف
         }

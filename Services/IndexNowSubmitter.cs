@@ -79,9 +79,9 @@ namespace Foras_Khadra.Services
         public static string NewKey() => Convert.ToHexString(RandomNumberGenerator.GetBytes(16)).ToLowerInvariant();
 
         /// <summary>روابط الفرصة بلغاتها الثلاث كما في خريطة الموقع.</summary>
-        public static IEnumerable<string> UrlsFor(string siteUrl, int id, string titleAr)
+        public static IEnumerable<string> UrlsFor(string siteUrl, int id)
         {
-            var path = $"/Opportunity/Details/{id}/{Uri.EscapeDataString(SlugHelper.Make(titleAr))}";
+            var path = ShortLinks.OpportunityPath(id);
             return CultureRouting.Supported.Select(culture => siteUrl + CultureRouting.WithCulture(path, culture));
         }
 
@@ -105,11 +105,11 @@ namespace Foras_Khadra.Services
                 .Where(o => o.Status == OpportunityStatus.Published && o.PublishDate > since)
                 .OrderBy(o => o.PublishDate)
                 .Take(MaxPerRun)
-                .Select(o => new { o.Id, o.TitleAr, o.PublishDate })
+                .Select(o => new { o.Id, o.PublishDate })
                 .ToListAsync(ct);
             if (fresh.Count == 0) return 0;
 
-            var urls = fresh.SelectMany(o => UrlsFor(SiteUrl, o.Id, o.TitleAr)).ToList();
+            var urls = fresh.SelectMany(o => UrlsFor(SiteUrl, o.Id)).ToList();
             var host = new Uri(SiteUrl).Host;
             var payload = JsonSerializer.Serialize(new { host, key = state.Key, keyLocation = SiteUrl + KeyPath, urlList = urls });
 

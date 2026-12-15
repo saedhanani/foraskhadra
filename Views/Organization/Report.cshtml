@@ -95,7 +95,7 @@
                         @foreach (var r in Model.Rows)
                         {
                             <tr>
-                                <td><a asp-controller="Opportunity" asp-action="Details" asp-route-id="@r.Id" asp-route-slug="@SlugHelper.Make(r.Title)">@r.Title</a></td>
+                                <td><a asp-controller="Opportunity" asp-action="Details" asp-route-id="@r.Id">@r.Title</a></td>
                                 <td><span class="badge @(r.Status == OpportunityStatus.Published ? "bg-success" : "bg-secondary")">@StatusText(r.Status)</span></td>
                                 <td class="text-nowrap">@(r.EndDate?.ToString("yyyy-MM-dd", inv) ?? T("مفتوحة", "Open", "Ouverte"))</td>
                                 <td class="text-center">@r.Views.ToString("N0", inv)</td>

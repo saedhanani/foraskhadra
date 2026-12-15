@@ -8,7 +8,7 @@
     string T(string ar, string en, string fr) => lang == "en" ? en : lang == "fr" ? fr : ar;
     var title = lang switch { "en" => o.TitleEn, "fr" => o.TitleFr, _ => o.TitleAr };
     if (string.IsNullOrWhiteSpace(title)) title = o.TitleAr;
-    var url = Url.Action("Details", "Opportunity", new { id = o.Id, slug = SlugHelper.Make(title) });
+    var url = Url.Action("Details", "Opportunity", new { id = o.Id });
     var savedIds = ViewData["SavedIds"] as HashSet<int>;
     var img = string.IsNullOrEmpty(o.ImagePath) ? "/images/default-opportunity.jpg" : o.ImagePath;
 }

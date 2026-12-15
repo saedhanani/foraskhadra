@@ -37,7 +37,7 @@
     string CoverFor(Article a) =>
         !string.IsNullOrWhiteSpace(a.ImagePath) ? Url.Content(a.ImagePath) : DefaultCover;
 
-    Func<Article, string> ArticleLink = (a) => Url.Action("Details", "Articles", new { id = a.Id, slug = SlugHelper.Make(a.TitleAr) }) ?? "#";
+    Func<Article, string> ArticleLink = (a) => Url.Action("Details", "Articles", new { id = a.Id }) ?? "#";
 }
 
 @section Styles {
@@ -165,7 +165,7 @@
             plain = System.Text.RegularExpressions.Regex.Replace(plain, @"\s+", " ").Trim();
             if (plain.Length > 220) plain = plain.Substring(0, 220) + "...";
 
-            var href = Url.Action("Details", "Articles", new { id = article.Id, slug = SlugHelper.Make(article.TitleAr) });
+            var href = Url.Action("Details", "Articles", new { id = article.Id });
 
             <div class="readalso-item">
 

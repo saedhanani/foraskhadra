@@ -593,32 +593,15 @@ public async Task<IActionResult> Create()
             var events = items.Select(o =>
             {
                 var title = lang == "en" ? o.TitleEn : lang == "fr" ? o.TitleFr : o.TitleAr;
-                return (o.Id, prefix + title, o.EndDate, baseUrl + Url.Action("Details", "Opportunity", new { id = o.Id, slug = SlugHelper.Make(title) }));
+                return (o.Id, prefix + title, o.EndDate, baseUrl + Url.Action("Details", "Opportunity", new { id = o.Id }));
             });
             var ics = CalendarHelper.BuildCalendar(lang == "en" ? "Foras Khadra — my deadlines" : lang == "fr" ? "Foras Khadra — mes échéances" : "فرص خضراء — مواعيدي", events);
             Response.Headers.CacheControl = "private,max-age=600";
             return File(System.Text.Encoding.UTF8.GetBytes(ics), "text/calendar; charset=utf-8");
         }
 
-        /// <summary>
-        /// الرابط القصير للمشاركة (خطة النمو 0.6): /o/12 → 301 إلى الرابط القانوني للفرصة بلغة الرابط.
-        /// الاستعلام (utm_source=share-whatsapp…) يبقى فيظهر مصدر الزيارة في التحليلات.
-        /// </summary>
-        [AllowAnonymous]
-        [HttpGet]
-        public async Task<IActionResult> Short(int id)
-        {
-            var lang = System.Globalization.CultureInfo.CurrentUICulture.TwoLetterISOLanguageName;
-            var opp = await _context.Opportunities.AsNoTracking()
-                .Where(o => o.Id == id && o.Status == OpportunityStatus.Published)
-                .Select(o => new { o.TitleAr, o.TitleEn, o.TitleFr })
-                .FirstOrDefaultAsync();
-            if (opp == null) return NotFound();
-            var title = lang == "en" ? opp.TitleEn : lang == "fr" ? opp.TitleFr : opp.TitleAr;
-            return RedirectPermanent(Url.Action("Details", "Opportunity", new { id, slug = SlugHelper.Make(title) }) + Request.QueryString);
-        }
-
         // ================= DETAILS =================
+        // الرابط الرسمي قصير: /o/12 (و/en/o/12، /fr/o/12) — Program.cs؛ الرابط الطويل القديم يتحول إليه 301.
         [AllowAnonymous]
         [HttpGet]
         public async Task<IActionResult> Details(int id, [FromServices] IOpportunityReportService reports, [FromServices] IOrganizationFollowService follows)
@@ -693,7 +676,7 @@ public async Task<IActionResult> Create()
             var lang = System.Globalization.CultureInfo.CurrentUICulture.TwoLetterISOLanguageName;
             var title = lang switch { "en" => opp.TitleEn, "fr" => opp.TitleFr, _ => opp.TitleAr };
             var prefix = lang == "en" ? "Deadline: " : lang == "fr" ? "Date limite : " : "الموعد النهائي: ";
-            var url = Url.Action("Details", "Opportunity", new { id = opp.Id, slug = SlugHelper.Make(title) }, Request.Scheme) ?? "";
+            var url = Url.Action("Details", "Opportunity", new { id = opp.Id }, Request.Scheme) ?? "";
 
             var ics = CalendarHelper.BuildDeadlineEvent(opp.Id, prefix + title, opp.EndDate.Value, url);
             return File(System.Text.Encoding.UTF8.GetBytes(ics), "text/calendar; charset=utf-8", $"foras-khadra-{opp.Id}.ics");

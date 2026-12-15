@@ -226,7 +226,7 @@
                 {
                     var oTitle = culture == "en" ? o.TitleEn : culture == "fr" ? o.TitleFr : o.TitleAr;
                     var deadline = Foras_Khadra.Helpers.DeadlineInfo.For(o, culture);
-                    <a class="org-opp" href="@Url.Action("Details", "Opportunity", new { id = o.Id, slug = Foras_Khadra.Helpers.SlugHelper.Make(oTitle) })">
+                    <a class="org-opp" href="@Url.Action("Details", "Opportunity", new { id = o.Id })">
                         <img class="org-opp-img" src="@(string.IsNullOrEmpty(o.ImagePath) ? "/images/default.jpg" : o.ImagePath)" alt="" loading="lazy" />
                         <span class="org-opp-body">
                             <span class="org-opp-type">@Foras_Khadra.Helpers.OpportunityTypeExtensions.GetDisplayName(o.Type, culture)</span>

@@ -7,7 +7,7 @@ namespace Foras_Khadra.Helpers
     /// <summary>
     /// يضيف قيمة المسار culture (en/fr) إلى كل رابط يُولَّد في صفحة غير عربية (Url.Action، asp-action، RedirectToAction).
     /// لماذا: التوجيه بالنهايات (endpoint routing) يتجاهل القيم المحيطة حين يختلف controller/action عن الصفحة الحالية إن كانا
-    /// قيمتَين مطلوبتَين في المسار الهدف (مسارات Details ذات الـslug)، فكانت روابط الفرص من /en/Home/AllOpportunities تخرج بلا /en.
+    /// قيمتَين مطلوبتَين في المسار الهدف (مسارات التفاصيل /o/12)، فكانت روابط الفرص من /en/Home/AllOpportunities تخرج بلا /en.
     /// العربية لا تُضاف لها قيمة، فتسقط إلى المسارات بلا بادئة كما هو مطلوب.
     /// </summary>
     public sealed class CultureUrlHelperFactory : IUrlHelperFactory

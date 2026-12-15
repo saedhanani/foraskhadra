@@ -46,7 +46,7 @@ namespace Foras_Khadra.Tests.Integration
                 o.EndDate = DateTime.Today.AddDays(40);
             });
 
-            var res = await _site.Client().GetAsync($"/Opportunity/Details/{id}");
+            var res = await _site.Client().GetAsync($"/o/{id}");
             Assert.Equal(HttpStatusCode.OK, res.StatusCode);
             var html = await res.Content.ReadAsStringAsync();
 
@@ -78,19 +78,19 @@ namespace Foras_Khadra.Tests.Integration
             Update(open, o => o.TitleAr = "تدريب مفتوح مشابه");
 
             var client = _site.Client();
-            var html = await (await client.GetAsync($"/Opportunity/Details/{closed}")).Content.ReadAsStringAsync();
+            var html = await (await client.GetAsync($"/o/{closed}")).Content.ReadAsStringAsync();
             Assert.Contains("class=\"opp-closed\"", html);
             Assert.Contains("انتهى التقديم على هذه الفرصة", html);
             Assert.Contains("id=\"similar\"", html);
             Assert.Contains("تدريب مفتوح مشابه", html);
-            Assert.Contains($"/Opportunity/Details/{open}/", html);
-            Assert.DoesNotContain($"/Opportunity/Details/{alsoClosed}/", html); // المغلقة لا تُقترح
-            Assert.DoesNotContain($"/Opportunity/Details/{draft}/", html);      // ولا غير المنشورة
+            Assert.Contains($"href=\"/o/{open}\"", html);
+            Assert.DoesNotContain($"href=\"/o/{alsoClosed}\"", html); // المغلقة لا تُقترح
+            Assert.DoesNotContain($"href=\"/o/{draft}\"", html);      // ولا غير المنشورة
             // الزائر يُدعى إلى الدخول ليُنبَّه بالدورة القادمة، ويعود إلى الصفحة نفسها
             Assert.Contains("/Account/Login?returnUrl=", html);
 
             // الفرصة المفتوحة: بلا شريط «مغلقة»، وفيها دعوة المشاركة
-            var openHtml = await (await client.GetAsync($"/Opportunity/Details/{open}")).Content.ReadAsStringAsync();
+            var openHtml = await (await client.GetAsync($"/o/{open}")).Content.ReadAsStringAsync();
             Assert.DoesNotContain("class=\"opp-closed\"", openHtml);
             Assert.Contains("fk-share--prompt", openHtml);
             Assert.DoesNotContain("fk-share--prompt", html); // لا ندعو إلى مشاركة فرصة مغلقة
@@ -102,17 +102,58 @@ namespace Foras_Khadra.Tests.Integration
         [InlineData("", "")]
         [InlineData("/en", "/en")]
         [InlineData("/fr", "/fr")]
-        public async Task ShortLink_RedirectsPermanentlyToTheCanonicalPage_KeepingTheSource(string prefix, string expectedPrefix)
+        public async Task ShortLink_IsTheCanonicalPage_AndTheOldLongLinkRedirectsToIt(string prefix, string expectedPrefix)
         {
             var id = await _site.SeedOpportunityAsync(await AdminIdAsync(), OpportunityType.Jobs);
-            var res = await _site.Client().GetAsync($"{prefix}/o/{id}?utm_source=share-whatsapp");
-            Assert.Equal(HttpStatusCode.MovedPermanently, res.StatusCode);
-            var location = res.Headers.Location!.ToString();
-            Assert.StartsWith($"{expectedPrefix}/Opportunity/Details/{id}/", location);
-            Assert.EndsWith("?utm_source=share-whatsapp", location);
+            Update(id, o => { o.TitleAr = "وظيفة برابط قصير"; o.TitleEn = "Short link job"; o.TitleFr = "Emploi lien court"; });
 
-            var page = await _site.Client().GetAsync(location);
+            // الرابط القصير هو الصفحة نفسها (لا تحويل) وهو رابطها الرسمي بلغتها
+            var page = await _site.Client().GetAsync($"{prefix}/o/{id}?utm_source=share-whatsapp");
             Assert.Equal(HttpStatusCode.OK, page.StatusCode);
+            var html = await page.Content.ReadAsStringAsync();
+            Assert.Contains($"<link rel=\"canonical\" href=\"https://localhost{expectedPrefix}/o/{id}\" />", html);
+            Assert.Contains($"hreflang=\"en\" href=\"https://localhost/en/o/{id}\"", html);
+            Assert.DoesNotContain("Opportunity/Details", html);
+
+            // الرابط الطويل القديم (بالعنوان أو بدونه) → 301 إلى القصير، والاستعلام يبقى
+            foreach (var old in new[] { $"{prefix}/Opportunity/Details/{id}/%D9%88%D8%B8%D9%8A%D9%81%D8%A9-old-title", $"{prefix}/Opportunity/Details/{id}" })
+            {
+                var res = await _site.Client().GetAsync(old + "?utm_source=rss");
+                Assert.Equal(HttpStatusCode.MovedPermanently, res.StatusCode);
+                Assert.Equal($"{expectedPrefix}/o/{id}?utm_source=rss", res.Headers.Location!.ToString());
+            }
+        }
+
+        [Fact]
+        public async Task ArticlesAndActivities_HaveShortLinksToo()
+        {
+            var (article, activity) = _site.InDb(db =>
+            {
+                var a = new Article { TitleAr = "مقال بعنوان عربي طويل", TitleEn = "Article", TitleFr = "Article", ContentAr = "نص", ContentEn = "text", ContentFr = "texte", ImagePath = "/images/default.jpg", Author = "x", PublishDate = DateTime.Today };
+                var e = new Activity { TitleAr = "نشاط بعنوان عربي طويل", TitleEn = "Activity", TitleFr = "Activité", DescriptionAr = "وصف", DescriptionEn = "desc", DescriptionFr = "desc" };
+                db.Articles.Add(a);
+                db.Activities.Add(e);
+                db.SaveChanges();
+                return (a.Id, e.Id);
+            });
+            var client = _site.Client();
+
+            foreach (var (segment, old, id) in new[] { ("a", "Articles", article), ("e", "Activities", activity) })
+            {
+                var page = await client.GetAsync($"/{segment}/{id}");
+                Assert.Equal(HttpStatusCode.OK, page.StatusCode);
+                Assert.Contains($"<link rel=\"canonical\" href=\"https://localhost/{segment}/{id}\" />", await page.Content.ReadAsStringAsync());
+
+                var res = await client.GetAsync($"/fr/{old}/Details/{id}/some-old-title");
+                Assert.Equal(HttpStatusCode.MovedPermanently, res.StatusCode);
+                Assert.Equal($"/fr/{segment}/{id}", res.Headers.Location!.ToString());
+            }
+
+            // القوائم وخريطة الموقع تخرج بالرابط القصير مباشرة (لا تحويلات داخل الموقع)
+            var sitemap = await (await client.GetAsync("/sitemap.xml")).Content.ReadAsStringAsync();
+            Assert.Contains($"https://localhost/a/{article}</loc>", sitemap);
+            Assert.Contains($"https://localhost/e/{activity}</loc>", sitemap);
+            Assert.DoesNotContain("/Details/", sitemap);
         }
 
         [Fact]
@@ -177,7 +218,7 @@ namespace Foras_Khadra.Tests.Integration
         {
             var id = await _site.SeedOpportunityAsync(await AdminIdAsync(), OpportunityType.Jobs);
             Update(id, o => o.TitleAr = "وظيفة <script>alert(1)</script> \"مهمة\"");
-            var html = await (await _site.Client().GetAsync($"/Opportunity/Details/{id}")).Content.ReadAsStringAsync();
+            var html = await (await _site.Client().GetAsync($"/o/{id}")).Content.ReadAsStringAsync();
             Assert.DoesNotContain("<script>alert(1)</script>", html);
             Assert.Contains("وظيفة &lt;script&gt;alert(1)&lt;/script&gt; &quot;مهمة&quot;", html);
         }

@@ -648,7 +648,7 @@
             @foreach (var opp in Model.Recent)
             {
                 var rTitle = lang switch { "en" => opp.TitleEn, "fr" => opp.TitleFr, _ => opp.TitleAr };
-                <a class="fk-chip" href="@Url.Action("Details", "Opportunity", new { id = opp.Id, slug = SlugHelper.Make(rTitle) })">@rTitle</a>
+                <a class="fk-chip" href="@Url.Action("Details", "Opportunity", new { id = opp.Id })">@rTitle</a>
             }
         </div>
     }
@@ -672,7 +672,7 @@
                             ? T("يبقى يوم واحد", "1 day left", "1 jour restant")
                             : T($"تبقى {daysLeft} أيام", $"{daysLeft} days left", $"{daysLeft} jours restants");
                     <li>
-                        <a href="@Url.Action("Details", "Opportunity", new { id = opp.Id, slug = SlugHelper.Make(title) })">@title</a>
+                        <a href="@Url.Action("Details", "Opportunity", new { id = opp.Id })">@title</a>
                         <span class="days-left">— @daysText</span>
                     </li>
                 }

@@ -878,7 +878,7 @@
                         </div>
 
                         <div class="opp-info-row">
-                            <a href="@Url.Action("Details", "Opportunity", new { id = opp.Id, slug = SlugHelper.Make(title1) })" class="btn-details">@Localizer["view_details"]</a>
+                            <a href="@Url.Action("Details", "Opportunity", new { id = opp.Id })" class="btn-details">@Localizer["view_details"]</a>
                             @await Html.PartialAsync("_SaveButton", (opp.Id, savedIds.Contains(opp.Id)))
                         </div>
                     </div>

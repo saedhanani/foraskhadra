@@ -97,7 +97,7 @@ namespace Foras_Khadra.Tests
             Assert.Equal(PublishRequestStatus.Published, r.Status);
             Assert.NotNull(r.ClosedAt);
             var mail = Assert.Single(_emails.Sent);
-            Assert.Contains("https://www.foraskhadra.com/en/Opportunity/Details/10/", mail.Html);
+            Assert.Contains("https://www.foraskhadra.com/en/o/10'", mail.Html);
             Assert.Contains("Green grant", mail.Html);
             Assert.Empty(_db.Notifications.Where(n => n.Kind == NotificationKind.PublishRequestNew && n.ReadAt == null));
             Assert.Equal(0, await _service.OpenCountAsync());
@@ -113,7 +113,7 @@ namespace Foras_Khadra.Tests
             Assert.True(await _service.LinkOpportunityAsync(r.Id, live.Id));
             Assert.Equal(PublishRequestStatus.Published, r.Status);
             var mail = Assert.Single(_emails.Sent);
-            Assert.Contains("https://www.foraskhadra.com/Opportunity/Details/11/", mail.Html); // العربية بلا بادئة
+            Assert.Contains("https://www.foraskhadra.com/o/11'", mail.Html); // العربية بلا بادئة
         }
 
         [Fact]

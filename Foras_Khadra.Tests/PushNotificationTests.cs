@@ -210,7 +210,7 @@ namespace Foras_Khadra.Tests
 
             Assert.Equal("⏰ باقي 3 أيام", msg.Title);
             Assert.Contains("فرصة 42", msg.Body);
-            Assert.StartsWith("/Opportunity/Details/42/", msg.Url);
+            Assert.Equal("/o/42", msg.Url);
             Assert.Equal("opp42", msg.Tag);
             var json = JsonDocument.Parse(msg.ToJson()).RootElement;
             Assert.Equal("rtl", json.GetProperty("dir").GetString());

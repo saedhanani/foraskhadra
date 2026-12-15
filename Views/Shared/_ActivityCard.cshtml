@@ -10,7 +10,7 @@
     var excerpt = plain.Length > 140 ? plain.Substring(0, 137) + "..." : plain;
     var start = Model.StartDate.ToString("dd MMM yyyy");
     var date = Model.EndDate.HasValue && Model.EndDate.Value.Date != Model.StartDate.Date ? $"{start} – {Model.EndDate.Value:dd MMM yyyy}" : start;
-    var url = Url.Action("Details", "Activities", new { id = Model.Id, slug = SlugHelper.Make(title) });
+    var url = Url.Action("Details", "Activities", new { id = Model.Id });
     var programTitle = Model.Program == null ? null : (lang switch { "en" => Model.Program.MenuTitleEn, "fr" => Model.Program.MenuTitleFr, _ => Model.Program.MenuTitleAr });
 }
 <article class="activity-card @(Model.IsUpcoming ? "" : "is-past")">

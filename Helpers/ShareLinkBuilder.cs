@@ -4,9 +4,8 @@ namespace Foras_Khadra.Helpers
     public sealed record ShareLinks(string WhatsApp, string Telegram, string Facebook, string LinkedIn, string Copy, string Native, string Text);
 
     /// <summary>
-    /// المشاركة بالرابط القصير /o/{id} بدل الرابط الطويل: العنوان العربي في الرابط يتحول عند اللصق إلى مئات الرموز (%D8…)
-    /// فيبدو في واتساب كرابط مزعج. كل شبكة تحمل utm_source خاصًا بها (share-whatsapp…) فتظهر في مصادر الزيارات
-    /// بدل «مباشر»: واتساب وتيليجرام لا يرسلان مصدر الإحالة.
+    /// المشاركة برابط الفرصة القصير /o/{id} (وهو رابطها الرسمي — Helpers/ShortLinks). كل شبكة تحمل utm_source خاصًا بها
+    /// (share-whatsapp…) فتظهر في مصادر الزيارات بدل «مباشر»: واتساب وتيليجرام لا يرسلان مصدر الإحالة.
     /// </summary>
     public static class ShareLinkBuilder
     {
@@ -15,7 +14,7 @@ namespace Foras_Khadra.Helpers
 
         /// <summary>الرابط القصير بلغة الصفحة: /o/5، /en/o/5، /fr/o/5 — مع utm_source إن أُعطي.</summary>
         public static string ShortUrl(string siteBase, string lang, int id, string? source = null) =>
-            siteBase.TrimEnd('/') + CultureRouting.WithCulture($"/o/{id}", lang)
+            siteBase.TrimEnd('/') + ShortLinks.OpportunityPath(id, lang)
             + (string.IsNullOrEmpty(source) ? string.Empty : "?utm_source=" + Uri.EscapeDataString(source));
 
         /// <param name="facts">سطر اختياري تحت العنوان: «ممولة بالكامل · آخر موعد 3 يناير 2027».</param>

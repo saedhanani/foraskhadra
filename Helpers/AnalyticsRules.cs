@@ -36,7 +36,7 @@ namespace Foras_Khadra.Helpers
         }
 
         /// <summary>
-        /// يطبّع المسار للتجميع: بلا بادئة لغة، بلا slug بعد رقم التفاصيل، بلا استعلام (عدا type في كل الفرص)، أحرف صغيرة.
+        /// يطبّع المسار للتجميع: بلا بادئة لغة، صفحات التفاصيل بمفتاح واحد (/opportunity/details/12 للقصير /o/12 وللطويل القديم)، بلا استعلام (عدا type في كل الفرص)، أحرف صغيرة.
         /// يعيد رقم الفرصة إن كانت صفحة تفاصيل فرصة (لتعبئة OpportunityDailyStats.Views).
         /// </summary>
         public static (string Path, int? OpportunityId) Normalize(string? path, IQueryCollection? query)
@@ -45,7 +45,17 @@ namespace Foras_Khadra.Helpers
             if (bare.Length == 0) bare = "/";
             var segments = bare.Split('/', StringSplitOptions.RemoveEmptyEntries);
             int? opportunityId = null;
-            if (segments.Length >= 3 && segments[1].Equals("Details", StringComparison.OrdinalIgnoreCase) && int.TryParse(segments[2], out var id)
+            // الرابط القصير /o/12 (و/a/7، /e/3) يُجمَّع تحت المفتاح نفسه الذي كان للرابط الطويل، فلا ينقطع تاريخ الصفحة في التقارير
+            var shortId = 0;
+            var legacy = segments.Length == 2 && int.TryParse(segments[1], out shortId)
+                ? ShortLinks.Legacy.FirstOrDefault(l => l.Segment.Equals(segments[0], StringComparison.OrdinalIgnoreCase)).Controller
+                : null;
+            if (legacy != null)
+            {
+                if (legacy == "Opportunity") opportunityId = shortId;
+                bare = "/" + legacy + "/Details/" + shortId;
+            }
+            else if (segments.Length >= 3 && segments[1].Equals("Details", StringComparison.OrdinalIgnoreCase) && int.TryParse(segments[2], out var id)
                 && (segments[0].Equals("Opportunity", StringComparison.OrdinalIgnoreCase) || segments[0].Equals("Articles", StringComparison.OrdinalIgnoreCase) || segments[0].Equals("Activities", StringComparison.OrdinalIgnoreCase)))
             {
                 if (segments[0].Equals("Opportunity", StringComparison.OrdinalIgnoreCase)) opportunityId = id;

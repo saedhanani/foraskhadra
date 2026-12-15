@@ -100,7 +100,7 @@ namespace Foras_Khadra.Services
                 request.Status = PublishRequestStatus.Published;
                 request.ClosedAt = DateTime.Now;
                 var title = TitleFor(opp, request.Language);
-                var link = $"{_baseUrl}{CultureRouting.Prefix(request.Language)}/Opportunity/Details/{opp.Id}/{SlugHelper.Make(title)}";
+                var link = _baseUrl + ShortLinks.OpportunityPath(opp.Id, request.Language);
                 var mail = PartnerEmails.Published(request.Language, request.OrganizationName, title, link);
                 _emails.Enqueue(request.ContactEmail, mail.Subject, mail.Html);
                 await MarkAdminNotificationsReadAsync(request.Id, ct);

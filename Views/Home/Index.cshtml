@@ -543,13 +543,13 @@ html[dir="ltr"] #heroBg1 {
                                     }
                                 </div>
 
-                                <h5 class="article-title"><a href="@Url.Action("Details", "Opportunity", new { id = opp.Id, slug = SlugHelper.Make(title) })">@title</a></h5>
+                                <h5 class="article-title"><a href="@Url.Action("Details", "Opportunity", new { id = opp.Id })">@title</a></h5>
 
                                 <p class="article-desc">
                                     @(desc.Length > 120 ? desc.Substring(0, 120) + "..." : desc)
                                 </p>
 
-                                <a href="@Url.Action("Details", "Opportunity", new { id = opp.Id, slug = SlugHelper.Make(title) })" class="read-more">
+                                <a href="@Url.Action("Details", "Opportunity", new { id = opp.Id })" class="read-more">
                                     @Localizer["ReadMore"]
                                     <iconify-icon icon="mdi:arrow-left"></iconify-icon>
                                 </a>
@@ -646,7 +646,7 @@ html[dir="ltr"] #heroBg1 {
 
 
                                 <h5 class="article-title">
-                                    <a href="@Url.Action("Details", "Articles", new { id = article.Id, slug = SlugHelper.Make(title) })" class="btn-read-more" data-article-id="@article.Id">@title</a>
+                                    <a href="@Url.Action("Details", "Articles", new { id = article.Id })" class="btn-read-more" data-article-id="@article.Id">@title</a>
                                 </h5>
 
                                 <p class="article-desc">
@@ -655,7 +655,7 @@ html[dir="ltr"] #heroBg1 {
                                                                     : content)
                             </p>
 
-                                <a href="@Url.Action("Details", "Articles", new { id = article.Id, slug = SlugHelper.Make(title) })"
+                                <a href="@Url.Action("Details", "Articles", new { id = article.Id })"
                                    class="read-more btn-read-more"
                                    data-article-id="@article.Id">
                                     @Localizer["ReadMore"]

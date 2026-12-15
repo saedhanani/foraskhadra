@@ -463,19 +463,25 @@ void MapLocalized(string name, string pattern, object? defaults = null)
     app.MapControllerRoute(name, pattern, defaults);
 }
 
-// روابط وصفية لمحركات البحث: /Opportunity/Details/12/منحة-ماجستير — المقطع الأخير تجميلي ويُتجاهل
-MapLocalized("opportunity-details", "Opportunity/Details/{id:int}/{slug?}", new { controller = "Opportunity", action = "Details" });
-MapLocalized("article-details", "Articles/Details/{id:int}/{slug?}", new { controller = "Articles", action = "Details" });
-MapLocalized("activity-details", "Activities/Details/{id:int}/{slug?}", new { controller = "Activities", action = "Details" });
+// روابط التفاصيل قصيرة بالرقم وحده: /o/12 فرصة، /a/7 مقال، /e/3 نشاط (ومعها /en/o/12 و/fr/o/12).
+// لماذا بلا عنوان: العنوان العربي في الرابط يتحول عند النسخ واللصق إلى مئات الرموز (%D9%85…) فيبدو الرابط في واتساب مزعجًا.
+// هذه المسارات تُسجَّل قبل المسار العام، فكل Url.Action("Details", …) في الموقع يخرج بالشكل القصير.
+MapLocalized("opportunity-details", ShortLinks.Opportunity + "/{id:int}", new { controller = "Opportunity", action = "Details" });
+MapLocalized("article-details", ShortLinks.Article + "/{id:int}", new { controller = "Articles", action = "Details" });
+MapLocalized("activity-details", ShortLinks.Activity + "/{id:int}", new { controller = "Activities", action = "Details" });
+
+// الروابط الطويلة القديمة (/Opportunity/Details/12/منحة-ماجستير) المنشورة في واتساب وGoogle تبقى تعمل: 301 إلى القصير مع الاستعلام.
+// نهايات MapMethods تسبق المسار العام {controller}/{action}/{id?} في المطابقة، فلا تُعرض الصفحة نفسها على رابطين.
+foreach (var (controller, segment) in ShortLinks.Legacy)
+    foreach (var culturePrefix in new[] { "", "{culture:" + CultureRouting.ConstraintName + "}/" })
+        app.MapMethods(culturePrefix + controller + "/Details/{id:int}/{slug?}", new[] { "GET", "HEAD" }, (HttpContext context, int id) =>
+            Results.Redirect(context.Request.PathBase + ShortLinks.Path(segment, id, context.Request.RouteValues["culture"] as string) + context.Request.QueryString, permanent: true));
 
 // صفحات المشاريع الرائدة: /Programs/rcoy-mena (الصفحات الإدارية Programs/Index|Create|Edit|Delete تسبقها في المطابقة)
 MapLocalized("program-details", "Programs/{slug:regex(^(?!(Index|Create|Edit|Delete|Details)$)[a-z0-9-]+$)}", new { controller = "Programs", action = "Details" });
 
 // بوابة روابط التقديم: /go/12 تتحقق من الرابط وتعدّ النقرة ثم تحوّل (OpportunityController.Go)؛ /en/go/12 يبقي صفحة الدخول بالإنجليزية
 MapLocalized("go", "go/{id:int}", new { controller = "Opportunity", action = "Go" });
-
-// رابط قصير للمشاركة: /o/12 → 301 إلى صفحة الفرصة بلغة الرابط مع الاستعلام (utm_source) — خطة النمو 0.6
-MapLocalized("short-opportunity", "o/{id:int}", new { controller = "Opportunity", action = "Short" });
 
 MapLocalized("default", "{controller=Home}/{action=Index}/{id?}");
 

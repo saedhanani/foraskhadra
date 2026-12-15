@@ -65,7 +65,7 @@
             <ul class="fk-list">
                 @foreach (var it in Model)
                 {
-                    var href = $"{site}{prefix}/Opportunity/Details/{it.Id}/{Uri.EscapeDataString(SlugHelper.Make(it.Title))}?utm_source=embed";
+                    var href = $"{site}{prefix}/{ShortLinks.Opportunity}/{it.Id}?utm_source=embed";
                     var img = string.IsNullOrEmpty(it.Image) ? site + "/images/default.jpg" : (it.Image.StartsWith("http") ? it.Image : site + it.Image);
                     <li>
                         <a class="fk-card" href="@href" target="_blank" rel="noopener">

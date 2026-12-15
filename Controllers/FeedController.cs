@@ -106,7 +106,7 @@ namespace Foras_Khadra.Controllers
                     var deadline = o.DeadlineType == DeadlineType.SpecificDate && o.EndDate.HasValue
                         ? T("الموعد النهائي: ", "Deadline: ", "Date limite : ") + o.EndDate.Value.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture)
                         : T("مفتوح حتى إشعار آخر", "Open until further notice", "Ouvert jusqu'à nouvel ordre");
-                    var url = site + prefix + "/Opportunity/Details/" + o.Id + "/" + Uri.EscapeDataString(SlugHelper.Make(oTitle)) + "?utm_source=rss";
+                    var url = site + ShortLinks.OpportunityPath(o.Id, lang) + "?utm_source=rss";
                     var item = new XElement(Atom + "entry",
                         new XElement(Atom + "id", $"tag:foraskhadra.com,2026:opportunity/{o.Id}"),
                         new XElement(Atom + "title", oTitle),
