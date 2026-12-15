@@ -42,7 +42,8 @@ namespace Foras_Khadra.Services
         string? Day, IReadOnlyList<string> SentToday, IReadOnlyList<int> OpportunityIds, string? Note, string? LastError, DateTime? LastErrorAt);
 
     public sealed record WhatsAppPosterStatus(bool Enabled, string? ChannelId, DateTime? StartedAt, DateTime? LastPostedAt,
-        int PostedToday, int MaxPerDay, int MinGapMinutes, int LastOpportunityId, string? LastError, DateTime? LastErrorAt);
+        int PostedToday, int MaxPerDay, int MinGapMinutes, int LastOpportunityId, string? LastError, DateTime? LastErrorAt,
+        int QuietFromHour = WhatsAppChannelPoster.DefaultQuietFromHour, int QuietUntilHour = WhatsAppChannelPoster.DefaultQuietUntilHour);
 
     public class WhatsAppChannelPoster : IWhatsAppChannelPoster
     {
@@ -52,8 +53,8 @@ namespace Foras_Khadra.Services
         public static readonly TimeSpan MaxAge = TimeSpan.FromHours(48);
         /// <summary>توقيت الوطن العربي المعتمد للهدوء الليلي (مكة، UTC+3).</summary>
         public static readonly TimeSpan ArabOffset = TimeSpan.FromHours(3);
-        public const int QuietFromHour = 23;   // من 11 ليلًا
-        public const int QuietUntilHour = 8;   // حتى 8 صباحًا
+        public const int DefaultQuietFromHour = 23;   // من 11 ليلًا
+        public const int DefaultQuietUntilHour = 10;  // حتى 10 صباحًا
 
         private readonly ApplicationDbContext _db;
         private readonly IHttpClientFactory _http;
@@ -96,7 +97,16 @@ namespace Foras_Khadra.Services
             }
         }
         /// <summary>ساعة النشرة بتوقيت مكة (الافتراضي 7 مساءً).</summary>
-        public int DigestHour => Math.Clamp(_config.GetValue("WhatsApp:DigestHour", 19), QuietUntilHour, QuietFromHour - 1);
+        public int DigestHour => QuietFromHour == QuietUntilHour
+            ? Math.Clamp(_config.GetValue("WhatsApp:DigestHour", 19), 0, 23)
+            : Math.Clamp(_config.GetValue("WhatsApp:DigestHour", 19), Math.Min(QuietUntilHour, QuietFromHour), 23);
+
+        /// <summary>
+        /// الهدوء الليلي بتوقيت مكة: WhatsApp:QuietFromHour (23) حتى WhatsApp:QuietUntilHour (10).
+        /// إن تساوت الساعتان فلا هدوء (للتجربة).
+        /// </summary>
+        public int QuietFromHour => Math.Clamp(_config.GetValue("WhatsApp:QuietFromHour", DefaultQuietFromHour), 0, 23);
+        public int QuietUntilHour => Math.Clamp(_config.GetValue("WhatsApp:QuietUntilHour", DefaultQuietUntilHour), 0, 23);
         public int DigestSize => Math.Clamp(_config.GetValue("WhatsApp:DigestSize", 5), 1, 10);
         /// <summary>رابط دعوة قناة واتساب يُضاف في آخر النشرة (اختياري).</summary>
         private string? ChannelUrl => _config["WhatsApp:ChannelUrl"]?.Trim();
@@ -126,10 +136,13 @@ namespace Foras_Khadra.Services
         /// <summary>يوم الوطن العربي (UTC+3) الذي يُحسب عليه السقف اليومي.</summary>
         public static string ArabDay(DateTime utc) => (utc + ArabOffset).ToString("yyyy-MM-dd", CultureInfo.InvariantCulture);
 
-        public static bool IsQuietHour(DateTime utc)
+        public bool IsQuietHour(DateTime utc) => IsQuietHour(utc, QuietFromHour, QuietUntilHour);
+
+        public static bool IsQuietHour(DateTime utc, int from, int until)
         {
+            if (from == until) return false;
             var h = (utc + ArabOffset).Hour;
-            return h >= QuietFromHour || h < QuietUntilHour;
+            return from > until ? h >= from || h < until : h >= from && h < until;
         }
 
         public async Task<int> PostNextAsync(CancellationToken ct = default)
@@ -436,7 +449,7 @@ namespace Foras_Khadra.Services
             var s = LoadState();
             var postedToday = s.Day == ArabDay(UtcNow()) ? s.PostedToday : 0;
             return new WhatsAppPosterStatus(Enabled, Channel, s.StartedAt, s.LastPostedAt, postedToday, MaxPerDay, MinGapMinutes,
-                s.PostedIds.LastOrDefault(), s.LastError, s.LastErrorAt);
+                s.PostedIds.LastOrDefault(), s.LastError, s.LastErrorAt, QuietFromHour, QuietUntilHour);
         }
 
         private State LoadState()

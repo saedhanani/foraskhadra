@@ -161,13 +161,48 @@ namespace Foras_Khadra.Tests
             await StartAsync();
             Add(1, _now.AddMinutes(1));
             _now = new DateTime(2026, 12, 16, 22, 0, 0, DateTimeKind.Utc); // 1 فجرًا بتوقيت مكة
-            Assert.True(WhatsAppChannelPoster.IsQuietHour(_now));
+            Assert.True(Poster().IsQuietHour(_now));
             Assert.Equal(0, await Poster().PostNextAsync());
             Assert.Empty(_handler.Requests);
 
-            _now = new DateTime(2026, 12, 17, 5, 30, 0, DateTimeKind.Utc); // 8:30 صباحًا بتوقيت مكة
-            Assert.False(WhatsAppChannelPoster.IsQuietHour(_now));
+            _now = new DateTime(2026, 12, 17, 6, 30, 0, DateTimeKind.Utc); // 9:30 صباحًا: ما زال هدوءًا (حتى 10)
+            Assert.True(Poster().IsQuietHour(_now));
+            Assert.Equal(0, await Poster().PostNextAsync());
+
+            _now = new DateTime(2026, 12, 17, 7, 5, 0, DateTimeKind.Utc); // 10:05 صباحًا بتوقيت مكة
+            Assert.False(Poster().IsQuietHour(_now));
             Assert.Equal(1, await Poster().PostNextAsync());
+        }
+
+        [Fact]
+        public async Task QuietHoursCanBeTurnedOffForATest()
+        {
+            await StartAsync();
+            Add(1, _now.AddMinutes(1));
+            _settings["WhatsApp:QuietFromHour"] = "0";
+            _settings["WhatsApp:QuietUntilHour"] = "0";
+            _now = new DateTime(2026, 12, 16, 0, 0, 0, DateTimeKind.Utc).AddHours(24); // 3 فجرًا بتوقيت مكة
+            Assert.False(Poster().IsQuietHour(_now));
+            Assert.Equal(1, await Poster().PostNextAsync());
+            Assert.Equal(0, Poster().Status().QuietUntilHour);
+
+            Assert.True(WhatsAppChannelPoster.IsQuietHour(_now, 23, 10));
+            Assert.False(WhatsAppChannelPoster.IsQuietHour(_now, 0, 0));
+            Assert.True(WhatsAppChannelPoster.IsQuietHour(_now, 1, 5));   // مدى داخل اليوم
+            Assert.False(WhatsAppChannelPoster.IsQuietHour(_now, 4, 6));
+        }
+
+        [Fact]
+        public async Task DigestHourZeroSendsAtOnceWhenQuietHoursAreOff()
+        {
+            _settings["WhatsApp:Groups"] = "111@g.us";
+            _settings["WhatsApp:QuietFromHour"] = "0";
+            _settings["WhatsApp:QuietUntilHour"] = "0";
+            _settings["WhatsApp:DigestHour"] = "0";
+            _now = new DateTime(2026, 12, 16, 0, 0, 0, DateTimeKind.Utc); // 3 فجرًا بتوقيت مكة
+            Add(1, _now.AddHours(-1));
+            Assert.Equal(0, Poster().DigestHour);
+            Assert.Equal(1, await Poster().PostDigestAsync());
         }
 
         [Fact]
