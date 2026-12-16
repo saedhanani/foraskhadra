@@ -1,4 +1,4 @@
-@* دعوة لمتابعة قنواتنا (تيليجرام وواتساب). Model: المكان (opportunity أو list أو welcome) لعدّ النقرات في site.js.
+@* دعوة لمتابعة قنواتنا (واتساب وتيليجرام وإنستغرام). Model: المكان (opportunity أو list أو welcome) لعدّ النقرات في site.js.
    يختفي كله إن لم يُضبط أي رابط، ويختفي زر واتساب وحده ما دام رابط القناة فارغًا (Helpers/FollowLinks.cs). *@
 @using Foras_Khadra.Helpers
 @inject Microsoft.Extensions.Configuration.IConfiguration Config
@@ -15,9 +15,9 @@
         <div class="fk-follow-text">
             <strong>@T("لا تفوّت الفرصة القادمة", "Don't miss the next opportunity", "Ne manquez pas la prochaine opportunité")</strong>
             <span>
-                @T("تصلك كل فرصة جديدة فور نشرها على قناتنا.",
-                   "Every new opportunity reaches you as soon as it is published, on our channel (in Arabic).",
-                   "Chaque nouvelle opportunité vous parvient dès sa publication, sur notre chaîne (en arabe).")
+                @T("تابعنا لتصلك الفرص الجديدة أولًا بأول.",
+                   "Follow us to get new opportunities as they come (in Arabic).",
+                   "Suivez-nous pour recevoir les nouvelles opportunités au fil de l'eau (en arabe).")
             </span>
         </div>
         <div class="fk-follow-btns">
@@ -31,6 +31,12 @@
             {
                 <a class="fk-follow-btn fk-follow-tg" href="@follow.Telegram" target="_blank" rel="noopener" data-follow="telegram" data-place="@place">
                     <i class="bi bi-telegram" aria-hidden="true"></i><span>@T("تابعنا على تيليجرام", "Follow on Telegram", "Suivre sur Telegram")</span>
+                </a>
+            }
+            @if (follow.Instagram != null)
+            {
+                <a class="fk-follow-btn fk-follow-ig" href="@follow.Instagram" target="_blank" rel="noopener" data-follow="instagram" data-place="@place">
+                    <i class="bi bi-instagram" aria-hidden="true"></i><span>@T("تابعنا على إنستغرام", "Follow on Instagram", "Suivre sur Instagram")</span>
                 </a>
             }
         </div>

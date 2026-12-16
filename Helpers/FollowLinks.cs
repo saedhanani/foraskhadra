@@ -1,24 +1,25 @@
 namespace Foras_Khadra.Helpers
 {
     /// <summary>
-    /// روابط متابعة قنواتنا (تيليجرام وواتساب) في التذييل وصفحة الفرصة والقوائم وصفحة الترحيب.
+    /// روابط متابعة قنواتنا (تيليجرام وواتساب وإنستغرام) في التذييل وصفحة الفرصة والقوائم وصفحة الترحيب.
     /// Follow:TelegramUrl وFollow:WhatsAppUrl في الإعدادات تتقدّم على القيم الافتراضية.
     /// رابط تيليجرام يُشتق من Telegram:ChannelId (@foraskhadra) إن لم يُضبط. رابط واتساب يُقبل من
     /// WhatsApp:ChannelUrl أيضًا (نفس رابط آخر النشرة). أي رابط لا يبدأ بنطاق الشبكة الصحيح يُهمل، والزر يختفي.
     /// </summary>
-    public sealed record FollowLinks(string? Telegram, string? WhatsApp)
+    public sealed record FollowLinks(string? Telegram, string? WhatsApp, string? Instagram = null)
     {
         public const string DefaultTelegram = "https://t.me/foraskhadra";
+        public const string DefaultInstagram = "https://www.instagram.com/foras_khadra/";
         /// <summary>رابط قناة واتساب العام. فارغ حتى يصلنا من المالك: الزر يختفي ما دام فارغًا.</summary>
         public const string DefaultWhatsApp = "";
 
         /// <summary>أماكن الأزرار، تُعدّ نقراتها في follow.click بالصيغة «القناة.المكان».</summary>
         public static readonly string[] Places = { "footer", "opportunity", "list", "welcome" };
-        public static readonly string[] Channels = { "whatsapp", "telegram" };
+        public static readonly string[] Channels = { "whatsapp", "telegram", "instagram" };
         public static readonly string[] SignalLabels =
             Channels.SelectMany(c => Places.Select(p => c + "." + p)).ToArray();
 
-        public bool Any => Telegram != null || WhatsApp != null;
+        public bool Any => Telegram != null || WhatsApp != null || Instagram != null;
 
         public static FollowLinks From(IConfiguration config)
         {
@@ -28,7 +29,9 @@ namespace Foras_Khadra.Helpers
             var whatsApp = Valid(config["Follow:WhatsAppUrl"], "https://whatsapp.com/channel/", "https://www.whatsapp.com/channel/")
                 ?? Valid(config["WhatsApp:ChannelUrl"], "https://whatsapp.com/channel/", "https://www.whatsapp.com/channel/")
                 ?? Valid(DefaultWhatsApp, "https://whatsapp.com/channel/", "https://www.whatsapp.com/channel/");
-            return new FollowLinks(telegram, whatsApp);
+            var instagram = Valid(config["Follow:InstagramUrl"], "https://www.instagram.com/", "https://instagram.com/")
+                ?? Valid(DefaultInstagram, "https://www.instagram.com/");
+            return new FollowLinks(telegram, whatsApp, instagram);
         }
 
         /// <summary>@name → https://t.me/name. المعرّفات الرقمية (-100…) لقنوات خاصة لا رابط عامًا لها.</summary>

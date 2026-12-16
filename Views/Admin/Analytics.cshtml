@@ -258,7 +258,7 @@
                     string FollowName(string label)
                     {
                         var parts = label.Split('.');
-                        var ch = parts[0] == "whatsapp" ? "واتساب" : parts[0] == "telegram" ? "تيليجرام" : parts[0];
+                        var ch = parts[0] switch { "whatsapp" => "واتساب", "telegram" => "تيليجرام", "instagram" => "إنستغرام", _ => parts[0] };
                         var place = parts.Length < 2 ? "" : parts[1] switch
                         {
                             "footer" => "التذييل", "opportunity" => "صفحة الفرصة", "list" => "قوائم الفرص", "welcome" => "بعد التسجيل", _ => parts[1]

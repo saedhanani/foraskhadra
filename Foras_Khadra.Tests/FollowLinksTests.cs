@@ -18,8 +18,16 @@ namespace Foras_Khadra.Tests
         {
             var links = From();
             Assert.Equal("https://t.me/foraskhadra", links.Telegram);
+            Assert.Equal("https://www.instagram.com/foras_khadra/", links.Instagram);
             Assert.Null(links.WhatsApp);
             Assert.True(links.Any);
+        }
+
+        [Fact]
+        public void InstagramCanBeChangedButOnlyToAnInstagramLink()
+        {
+            Assert.Equal("https://www.instagram.com/other/", From(("Follow:InstagramUrl", "https://www.instagram.com/other/")).Instagram);
+            Assert.Equal("https://www.instagram.com/foras_khadra/", From(("Follow:InstagramUrl", "https://evil.example/")).Instagram);
         }
 
         [Fact]
@@ -56,8 +64,10 @@ namespace Foras_Khadra.Tests
         [InlineData("telegram.footer", true)]
         [InlineData("telegram.list", true)]
         [InlineData("whatsapp.welcome", true)]
+        [InlineData("instagram.footer", true)]
+        [InlineData("instagram.opportunity", true)]
         [InlineData("whatsapp.sidebar", false)]
-        [InlineData("instagram.footer", false)]
+        [InlineData("facebook.footer", false)]
         public void FollowClicksAreCountedOnlyForKnownChannelsAndPlaces(string label, bool expected)
         {
             Assert.Equal(expected, SiteSignalController.IsAllowed("follow.click", label));

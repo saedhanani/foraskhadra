@@ -889,10 +889,10 @@ else
                         <a href="https://www.facebook.com/profile.php?id=61559156656756">
                             <iconify-icon icon="mage:facebook-square" width="34" height="34"></iconify-icon>
                         </a>
-                        <a href="https://www.instagram.com/foras_khadra/">
+                        @{ var footerFollow = Foras_Khadra.Helpers.FollowLinks.From(Config); }
+                        <a href="@(footerFollow.Instagram ?? Foras_Khadra.Helpers.FollowLinks.DefaultInstagram)" target="_blank" rel="noopener" data-follow="instagram" data-place="footer" aria-label="Instagram" title="Instagram">
                             <iconify-icon icon="basil:instagram-solid" width="34" height="34"></iconify-icon>
                         </a>
-                        @{ var footerFollow = Foras_Khadra.Helpers.FollowLinks.From(Config); }
                         @if (footerFollow.WhatsApp != null)
                         {
                             <a href="@footerFollow.WhatsApp" target="_blank" rel="noopener" data-follow="whatsapp" data-place="footer" aria-label="WhatsApp" title="WhatsApp">

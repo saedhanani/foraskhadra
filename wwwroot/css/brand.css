@@ -543,6 +543,7 @@ html[dir="ltr"] .dir-flip { display: inline-block; transform: scaleX(-1); }
 .fk-follow-btn i { font-size: 20px; line-height: 1; }
 .fk-follow-wa { background: #128C7E; }
 .fk-follow-tg { background: #1c93d6; }
+.fk-follow-ig { background: linear-gradient(45deg, #f09433, #dc2743 50%, #bc1888); }
 .fk-follow--welcome { margin: 20px 0 0; text-align: start; }
 .fk-follow--welcome .fk-follow-btns, .fk-follow--welcome .fk-follow-btn { width: 100%; justify-content: center; }
 @media (max-width: 575.98px) {
