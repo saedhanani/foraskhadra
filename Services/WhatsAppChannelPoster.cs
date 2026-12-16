@@ -7,6 +7,8 @@ using Foras_Khadra.Data;
 using Foras_Khadra.Helpers;
 using Foras_Khadra.Models;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.Caching.Memory;
+using Microsoft.Extensions.Options;
 
 namespace Foras_Khadra.Services
 {
@@ -32,18 +34,47 @@ namespace Foras_Khadra.Services
         /// <summary>الجروبات التي فيها الرقم المربوط (لمعرفة معرّفاتها من لوحة الإدارة).</summary>
         Task<IReadOnlyList<WhatsAppGroupInfo>> ListGroupsAsync(CancellationToken ct = default);
         WhatsAppDigestStatus DigestStatus();
+
+        /// <summary>حالة ربط الرقم في Whapi (GET /health). لا يرمي استثناءً. لا يُستدعى من الدورة الدورية: الحصة لا تحتمل.</summary>
+        Task<WhatsAppHealth> HealthAsync(CancellationToken ct = default);
+        /// <summary>
+        /// قراءات صفحة الإدارة من Whapi (القنوات والجروبات وحالة الربط)، محفوظة 10 دقائق كي لا يستهلك تحديث الصفحة
+        /// حصة الطلبات الشهرية. refresh يتجاوز الحفظ.
+        /// </summary>
+        Task<WhatsAppGatewaySnapshot> GatewaySnapshotAsync(bool refresh = false, CancellationToken ct = default);
     }
 
     public sealed record WhatsAppChannelInfo(string Id, string Name, string? Role, int? Subscribers);
 
     public sealed record WhatsAppGroupInfo(string Id, string Name, int? Participants);
 
+    /// <summary>حالة الربط كما أعادتها Whapi: Status = AUTH يعني أن الرقم مربوط. Error إن تعذّر السؤال.</summary>
+    public sealed record WhatsAppHealth(bool Linked, string? Status, string? Error);
+
+    public sealed record WhatsAppGatewaySnapshot(IReadOnlyList<WhatsAppChannelInfo> Channels, string? ChannelsError,
+        IReadOnlyList<WhatsAppGroupInfo> Groups, string? GroupsError, WhatsAppHealth Health, DateTime FetchedAt);
+
+    public enum WhatsAppGroupDigestState
+    {
+        /// <summary>لم يصله شيء بعد اليوم ولم تفشل معه محاولة.</summary>
+        Pending,
+        Sent,
+        /// <summary>فشلت محاولة أو أكثر وستُعاد (أقل من 3 محاولات اليوم).</summary>
+        Failed,
+        /// <summary>فشلت 3 محاولات اليوم فتُرك حتى الغد.</summary>
+        GaveUp,
+    }
+
+    public sealed record WhatsAppGroupDigestResult(string GroupId, WhatsAppGroupDigestState State, int Attempts, string? Error);
+
     public sealed record WhatsAppDigestStatus(bool Enabled, IReadOnlyList<string> Groups, int DigestHour, int DigestSize,
-        string? Day, IReadOnlyList<string> SentToday, IReadOnlyList<int> OpportunityIds, string? Note, string? LastError, DateTime? LastErrorAt);
+        string? Day, IReadOnlyList<string> SentToday, IReadOnlyList<int> OpportunityIds, string? Note, string? LastError, DateTime? LastErrorAt,
+        IReadOnlyList<WhatsAppGroupDigestResult>? GroupResults = null, int ConsecutiveFailures = 0, DateTime? RetryAfter = null);
 
     public sealed record WhatsAppPosterStatus(bool Enabled, string? ChannelId, DateTime? StartedAt, DateTime? LastPostedAt,
         int PostedToday, int MaxPerDay, int MinGapMinutes, int LastOpportunityId, string? LastError, DateTime? LastErrorAt,
-        int QuietFromHour = WhatsAppChannelPoster.DefaultQuietFromHour, int QuietUntilHour = WhatsAppChannelPoster.DefaultQuietUntilHour);
+        int QuietFromHour = WhatsAppChannelPoster.DefaultQuietFromHour, int QuietUntilHour = WhatsAppChannelPoster.DefaultQuietUntilHour,
+        int ConsecutiveFailures = 0, DateTime? RetryAfter = null);
 
     public class WhatsAppChannelPoster : IWhatsAppChannelPoster
     {
@@ -56,22 +87,41 @@ namespace Foras_Khadra.Services
         public const int DefaultQuietFromHour = 23;   // من 11 ليلًا
         public const int DefaultQuietUntilHour = 10;  // حتى 10 صباحًا
 
+        /// <summary>
+        /// بعد هذا العدد من الإخفاقات المتتالية ينتظر الناشر BackoffDelay بين المحاولات (القناة والنشرة كلٌّ على حدة):
+        /// الخطة المجانية في Whapi 1,000 طلب في الشهر، والمحاولة كل 20 دقيقة تستهلك نحو 40 طلبًا فاشلًا في اليوم.
+        /// </summary>
+        public const int FailuresBeforeBackoff = 3;
+        public static readonly TimeSpan BackoffDelay = TimeSpan.FromHours(6);
+        /// <summary>جروب يفشل هذا العدد من المرات في يوم واحد يُترك حتى الغد.</summary>
+        public const int MaxGroupAttemptsPerDay = 3;
+        /// <summary>مدة حفظ قراءات صفحة الإدارة من Whapi.</summary>
+        public static readonly TimeSpan GatewayCacheDuration = TimeSpan.FromMinutes(10);
+        private const string GatewayCacheKey = "whatsapp:gateway-snapshot";
+
         private readonly ApplicationDbContext _db;
         private readonly IHttpClientFactory _http;
         private readonly IConfiguration _config;
         private readonly IWebHostEnvironment _env;
         private readonly ILogger<WhatsAppChannelPoster> _log;
+        private readonly IEmailQueue? _emails;
+        private readonly MailSettings? _mail;
+        private readonly IMemoryCache? _cache;
 
         /// <summary>للاختبارات: الوقت الحالي بالتوقيت العالمي.</summary>
         public Func<DateTime> UtcNow { get; set; } = () => DateTime.UtcNow;
 
-        public WhatsAppChannelPoster(ApplicationDbContext db, IHttpClientFactory http, IConfiguration config, IWebHostEnvironment env, ILogger<WhatsAppChannelPoster> log)
+        public WhatsAppChannelPoster(ApplicationDbContext db, IHttpClientFactory http, IConfiguration config, IWebHostEnvironment env, ILogger<WhatsAppChannelPoster> log,
+            IEmailQueue? emails = null, IOptions<MailSettings>? mail = null, IMemoryCache? cache = null)
         {
             _db = db;
             _http = http;
             _config = config;
             _env = env;
             _log = log;
+            _emails = emails;
+            _mail = mail?.Value;
+            _cache = cache;
         }
 
         private string? Token => _config["WhatsApp:Whapi:Token"];
@@ -131,7 +181,27 @@ namespace Foras_Khadra.Services
             public string? DigestNote { get; set; }
             public string? DigestError { get; set; }
             public DateTime? DigestErrorAt { get; set; }
+
+            // أُضيفت لاحقًا: لكل منها قيمة افتراضية آمنة فيُقرأ ملف الحالة القديم كما هو
+            /// <summary>إخفاقات النشر في القناة المتتالية (يصفّرها أول نجاح).</summary>
+            public int ChannelFailures { get; set; }
+            /// <summary>إخفاقات النشرة المتتالية عبر الجروبات كلها (يصفّرها أول نجاح، ويصفّرها اليوم الجديد).</summary>
+            public int DigestFailures { get; set; }
+            /// <summary>وقت آخر إخفاق للنشرة في يومها (تُحسب منه مهلة الانتظار).</summary>
+            public DateTime? DigestLastFailureAt { get; set; }
+            /// <summary>محاولات اليوم الفاشلة لكل جروب، وآخر خطأ له: تُصفَّر مع DigestDay الجديد.</summary>
+            public Dictionary<string, int> DigestAttempts { get; set; } = new();
+            public Dictionary<string, string> DigestGroupErrors { get; set; } = new();
+            /// <summary>يوم الوطن العربي الذي أُرسل فيه بريد التنبيه (واحد في اليوم لكلٍّ منهما).</summary>
+            public string? ChannelAlertDay { get; set; }
+            public string? DigestAlertDay { get; set; }
         }
+
+        private static bool InBackoff(int failures, DateTime? lastFailureAt, DateTime nowUtc) =>
+            failures >= FailuresBeforeBackoff && lastFailureAt.HasValue && nowUtc - lastFailureAt.Value < BackoffDelay;
+
+        private static DateTime? RetryAfter(int failures, DateTime? lastFailureAt) =>
+            failures >= FailuresBeforeBackoff && lastFailureAt.HasValue ? lastFailureAt.Value + BackoffDelay : null;
 
         /// <summary>يوم الوطن العربي (UTC+3) الذي يُحسب عليه السقف اليومي.</summary>
         public static string ArabDay(DateTime utc) => (utc + ArabOffset).ToString("yyyy-MM-dd", CultureInfo.InvariantCulture);
@@ -166,6 +236,8 @@ namespace Foras_Khadra.Services
             if (IsQuietHour(nowUtc)) return 0;
             if (state.PostedToday >= MaxPerDay) return 0;
             if (state.LastPostedAt.HasValue && nowUtc - state.LastPostedAt.Value < TimeSpan.FromMinutes(MinGapMinutes)) return 0;
+            // بعد 3 إخفاقات متتالية: محاولة كل 6 ساعات فقط حفاظًا على حصة الطلبات
+            if (InBackoff(state.ChannelFailures, state.LastErrorAt, nowUtc)) return 0;
 
             var next = await PickNextAsync(state, nowUtc, ct);
             if (next == null) { SaveState(state); return 0; }
@@ -175,8 +247,16 @@ namespace Foras_Khadra.Services
             {
                 state.LastError = error;
                 state.LastErrorAt = nowUtc;
+                state.ChannelFailures++;
+                if (state.ChannelFailures >= FailuresBeforeBackoff && state.ChannelAlertDay != day)
+                {
+                    if (TrySendAlert("تنبيه: النشر في قناة واتساب متعثّر",
+                            $"فشل النشر في قناة واتساب {state.ChannelFailures} مرات متتالية، فصار الموقع يحاول مرة كل {BackoffDelay.TotalHours:0} ساعات فقط حتى ينجح.",
+                            error))
+                        state.ChannelAlertDay = day;
+                }
                 SaveState(state);
-                return 0; // نعيد المحاولة في الدورة القادمة
+                return 0; // نعيد المحاولة في الدورة القادمة (أو بعد مهلة الانتظار)
             }
 
             state.PostedIds.Add(next.Id);
@@ -185,6 +265,7 @@ namespace Foras_Khadra.Services
             state.PostedToday++;
             state.LastError = null;
             state.LastErrorAt = null;
+            state.ChannelFailures = 0;
             SaveState(state);
             return 1;
         }
@@ -261,11 +342,26 @@ namespace Foras_Khadra.Services
                 state.DigestNote = state.DigestIds.Count == 0 ? "لا فرص جديدة في آخر 24 ساعة؛ لا نشرة اليوم." : null;
                 state.DigestError = null;
                 state.DigestErrorAt = null;
+                state.DigestAttempts = new();
+                state.DigestGroupErrors = new();
+                // العدّاد يبدأ من جديد كل يوم: جروب واحد يفشل دائمًا (الكتابة فيه للمشرفين مثلًا) يترك وراءه
+                // إخفاقين كل يوم، ولو تراكما لدخلت النشرة كلها الانتظار في اليوم التالي وحُرمت الجروبات السليمة.
+                state.DigestFailures = 0;
+                state.DigestLastFailureAt = null;
                 SaveState(state);
             }
             if (state.DigestIds.Count == 0) return 0;
+            // بعد 3 إخفاقات متتالية (عبر الجروبات): محاولة كل 6 ساعات فقط
+            if (InBackoff(state.DigestFailures, state.DigestLastFailureAt, nowUtc)) return 0;
 
-            var group = Groups.FirstOrDefault(g => !state.DigestSentTo.Contains(g));
+            // الجروب الفاشل لا يسدّ الطريق: يأخذ الدور الأقل محاولاتٍ اليوم، ثم ترتيب الإعدادات.
+            // ومن فشل 3 مرات اليوم يُترك حتى الغد.
+            var group = Groups
+                .Select((g, i) => (Id: g, Index: i, Attempts: state.DigestAttempts.GetValueOrDefault(g)))
+                .Where(g => !state.DigestSentTo.Contains(g.Id) && g.Attempts < MaxGroupAttemptsPerDay)
+                .OrderBy(g => g.Attempts).ThenBy(g => g.Index)
+                .Select(g => g.Id)
+                .FirstOrDefault();
             if (group == null) return 0;
 
             var ids = state.DigestIds;
@@ -278,14 +374,62 @@ namespace Foras_Khadra.Services
             {
                 state.DigestError = error;
                 state.DigestErrorAt = nowUtc;
+                state.DigestLastFailureAt = nowUtc;
+                state.DigestFailures++;
+                var attempts = state.DigestAttempts.GetValueOrDefault(group) + 1;
+                state.DigestAttempts[group] = attempts;
+                if (error != null) state.DigestGroupErrors[group] = error;
+
+                if (state.DigestAlertDay != day)
+                {
+                    string? what = null;
+                    if (attempts >= MaxGroupAttemptsPerDay)
+                        what = $"فشل إرسال النشرة اليومية إلى الجروب {group} {attempts} مرات اليوم، فتُرك حتى الغد. الجروبات الأخرى تتابع.";
+                    else if (state.DigestFailures >= FailuresBeforeBackoff)
+                        what = $"فشل إرسال النشرة اليومية لجروبات واتساب {state.DigestFailures} مرات متتالية، فصار الموقع يحاول مرة كل {BackoffDelay.TotalHours:0} ساعات فقط حتى ينجح.";
+                    if (what != null && TrySendAlert("تنبيه: النشرة اليومية لجروبات واتساب متعثّرة", what, error))
+                        state.DigestAlertDay = day;
+                }
                 SaveState(state);
                 return 0;
             }
             state.DigestSentTo.Add(group);
+            state.DigestGroupErrors.Remove(group);
             state.DigestError = null;
             state.DigestErrorAt = null;
+            state.DigestFailures = 0;
             SaveState(state);
             return 1;
+        }
+
+        /// <summary>
+        /// بريد تنبيه إلى صندوق الفريق (MailSettings:ContactTo) عبر طابور البريد المعتاد. لا يحمل رمز Whapi أبدًا.
+        /// فشل البريد لا يوقف النشر: يُسجَّل تحذير ويعيد false.
+        /// </summary>
+        private bool TrySendAlert(string subject, string what, string? error)
+        {
+            if (_emails == null) return false;
+            try
+            {
+                var to = (_mail ?? new MailSettings()).ContactInbox;
+                var link = SiteUrl + "/Admin/WhatsAppChannel";
+                var html =
+                    "<div dir=\"rtl\" style=\"font-family:Tahoma,Arial,sans-serif;line-height:1.7\">" +
+                    "<p>" + WebUtility.HtmlEncode(what) + "</p>" +
+                    (string.IsNullOrEmpty(error) ? "" :
+                        "<p>نص الخطأ من Whapi:</p><pre dir=\"ltr\" style=\"white-space:pre-wrap;background:#f5f5f5;padding:8px\">" + WebUtility.HtmlEncode(Redact(error)) + "</pre>") +
+                    "<p>التفاصيل وحالة ربط الرقم في صفحة الإدارة: <a href=\"" + WebUtility.HtmlEncode(link) + "\">" + WebUtility.HtmlEncode(link) + "</a></p>" +
+                    "<p style=\"color:#777\">هذا التنبيه يُرسل مرة واحدة في اليوم على الأكثر.</p>" +
+                    "</div>";
+                _emails.Enqueue(to, subject, html);
+                _log.LogWarning("WhatsApp alert queued: {Subject}", subject);
+                return true;
+            }
+            catch (Exception ex)
+            {
+                _log.LogWarning(ex, "WhatsApp alert email could not be queued");
+                return false;
+            }
         }
 
         /// <summary>أفضل فرص آخر 24 ساعة: ما يقترب موعده (خلال 10 أيام) ثم الممولة بالكامل ثم الأحدث.</summary>
@@ -339,9 +483,102 @@ namespace Foras_Khadra.Services
         {
             var s = LoadState();
             var today = s.DigestDay == ArabDay(UtcNow());
+            var results = Groups.Select(g =>
+            {
+                if (!today) return new WhatsAppGroupDigestResult(g, WhatsAppGroupDigestState.Pending, 0, null);
+                var attempts = s.DigestAttempts.GetValueOrDefault(g);
+                var error = s.DigestGroupErrors.GetValueOrDefault(g);
+                var state = s.DigestSentTo.Contains(g) ? WhatsAppGroupDigestState.Sent
+                    : attempts >= MaxGroupAttemptsPerDay ? WhatsAppGroupDigestState.GaveUp
+                    : attempts > 0 ? WhatsAppGroupDigestState.Failed
+                    : WhatsAppGroupDigestState.Pending;
+                return new WhatsAppGroupDigestResult(g, state, attempts, error);
+            }).ToList();
             return new WhatsAppDigestStatus(GroupsEnabled, Groups, DigestHour, DigestSize, s.DigestDay,
                 today ? s.DigestSentTo : Array.Empty<string>(), today ? s.DigestIds : Array.Empty<int>(),
-                today ? s.DigestNote : null, s.DigestError, s.DigestErrorAt);
+                today ? s.DigestNote : null, s.DigestError, s.DigestErrorAt,
+                results, s.DigestFailures, RetryAfter(s.DigestFailures, s.DigestLastFailureAt));
+        }
+
+        public async Task<WhatsAppHealth> HealthAsync(CancellationToken ct = default)
+        {
+            if (string.IsNullOrWhiteSpace(Token)) return new WhatsAppHealth(false, null, null);
+            try
+            {
+                var client = _http.CreateClient(HttpClientName);
+                using var req = new HttpRequestMessage(HttpMethod.Get, ApiBase + "/health");
+                req.Headers.Authorization = new AuthenticationHeaderValue("Bearer", Token);
+                using var resp = await client.SendAsync(req, ct);
+                var text = await resp.Content.ReadAsStringAsync(ct);
+                if (!resp.IsSuccessStatusCode)
+                    return new WhatsAppHealth(false, null, Redact($"Whapi {(int)resp.StatusCode}: {Truncate(text, 300)}"));
+                var status = ParseHealthStatus(text);
+                if (status == null)
+                    return new WhatsAppHealth(false, null, Redact("رد غير متوقع من Whapi: " + Truncate(text, 200)));
+                return new WhatsAppHealth(IsLinkedStatus(status), status, null);
+            }
+            catch (Exception ex) when (ex is not OperationCanceledException)
+            {
+                _log.LogWarning("WhatsApp health check failed: {Type}", ex.GetType().Name);
+                return new WhatsAppHealth(false, null, Redact(ex.GetType().Name + ": " + Truncate(ex.Message, 200)));
+            }
+        }
+
+        /// <summary>AUTH = الرقم مربوط. غيرها (QR، INIT، LAUNCH…) يعني أن الربط يحتاج انتباهًا.</summary>
+        public static bool IsLinkedStatus(string? status) => string.Equals(status?.Trim(), "AUTH", StringComparison.OrdinalIgnoreCase);
+
+        /// <summary>
+        /// نص الحالة من رد GET /health. المتوقع {"status":{"code":4,"text":"AUTH"}}، ويُقبل أيضًا {"status":"AUTH"}.
+        /// يعيد null لأي شكل آخر ولا يرمي.
+        /// </summary>
+        public static string? ParseHealthStatus(string? json)
+        {
+            if (string.IsNullOrWhiteSpace(json)) return null;
+            try
+            {
+                using var doc = JsonDocument.Parse(json);
+                var root = doc.RootElement;
+                if (root.ValueKind != JsonValueKind.Object || !root.TryGetProperty("status", out var status)) return null;
+                switch (status.ValueKind)
+                {
+                    case JsonValueKind.String:
+                        return NullIfBlank(status.GetString());
+                    case JsonValueKind.Object:
+                        var text = NullIfBlank(Str(status, "text"));
+                        if (text != null) return text;
+                        if (status.TryGetProperty("code", out var code) && (code.ValueKind == JsonValueKind.Number || code.ValueKind == JsonValueKind.String))
+                            return NullIfBlank(code.ToString());
+                        return null;
+                    default:
+                        return null;
+                }
+            }
+            catch (JsonException) { return null; }
+        }
+
+        private static string? NullIfBlank(string? s) => string.IsNullOrWhiteSpace(s) ? null : s.Trim();
+
+        public async Task<WhatsAppGatewaySnapshot> GatewaySnapshotAsync(bool refresh = false, CancellationToken ct = default)
+        {
+            var useCache = _cache != null && !string.IsNullOrWhiteSpace(Token);
+            if (useCache && !refresh && _cache!.TryGetValue(GatewayCacheKey, out WhatsAppGatewaySnapshot? cached) && cached != null)
+                return cached;
+
+            IReadOnlyList<WhatsAppChannelInfo> channels = Array.Empty<WhatsAppChannelInfo>();
+            string? channelsError = null;
+            try { channels = await ListChannelsAsync(ct); }
+            catch (Exception ex) when (ex is not OperationCanceledException) { channelsError = Redact(ex.Message); }
+
+            IReadOnlyList<WhatsAppGroupInfo> groups = Array.Empty<WhatsAppGroupInfo>();
+            string? groupsError = null;
+            try { groups = await ListGroupsAsync(ct); }
+            catch (Exception ex) when (ex is not OperationCanceledException) { groupsError = Redact(ex.Message); }
+
+            var health = await HealthAsync(ct);
+            var snapshot = new WhatsAppGatewaySnapshot(channels, channelsError, groups, groupsError, health, UtcNow());
+            // الأخطاء تُحفظ أيضًا: الطلب الفاشل يُحسب من الحصة كذلك. «تحديث الآن» في الصفحة يتجاوز الحفظ.
+            if (useCache) _cache!.Set(GatewayCacheKey, snapshot, GatewayCacheDuration);
+            return snapshot;
         }
 
         public async Task<IReadOnlyList<WhatsAppGroupInfo>> ListGroupsAsync(CancellationToken ct = default)
@@ -353,7 +590,7 @@ namespace Foras_Khadra.Services
             using var resp = await client.SendAsync(req, ct);
             var text = await resp.Content.ReadAsStringAsync(ct);
             if (!resp.IsSuccessStatusCode)
-                throw new InvalidOperationException($"Whapi {(int)resp.StatusCode}: {Truncate(text, 300)}");
+                throw new InvalidOperationException(Redact($"Whapi {(int)resp.StatusCode}: {Truncate(text, 300)}"));
             return ParseGroups(text);
         }
 
@@ -396,14 +633,15 @@ namespace Foras_Khadra.Services
                 using var resp = await client.SendAsync(req, ct);
                 if (resp.IsSuccessStatusCode) return (true, null);
                 var text = await resp.Content.ReadAsStringAsync(ct);
-                var error = $"{(int)resp.StatusCode}: {Truncate(text, 300)}";
+                var error = Redact($"{(int)resp.StatusCode}: {Truncate(text, 300)}");
                 _log.LogWarning("WhatsApp channel post failed: {Error}", error);
                 return (false, error);
             }
             catch (Exception ex) when (ex is not OperationCanceledException)
             {
-                _log.LogWarning(ex, "WhatsApp channel post threw");
-                return (false, ex.GetType().Name + ": " + Truncate(ex.Message, 200));
+                var error = Redact(ex.GetType().Name + ": " + Truncate(ex.Message, 200));
+                _log.LogWarning("WhatsApp channel post threw: {Error}", error);
+                return (false, error);
             }
         }
 
@@ -416,7 +654,7 @@ namespace Foras_Khadra.Services
             using var resp = await client.SendAsync(req, ct);
             var text = await resp.Content.ReadAsStringAsync(ct);
             if (!resp.IsSuccessStatusCode)
-                throw new InvalidOperationException($"Whapi {(int)resp.StatusCode}: {Truncate(text, 300)}");
+                throw new InvalidOperationException(Redact($"Whapi {(int)resp.StatusCode}: {Truncate(text, 300)}"));
             return ParseChannels(text);
         }
 
@@ -449,7 +687,8 @@ namespace Foras_Khadra.Services
             var s = LoadState();
             var postedToday = s.Day == ArabDay(UtcNow()) ? s.PostedToday : 0;
             return new WhatsAppPosterStatus(Enabled, Channel, s.StartedAt, s.LastPostedAt, postedToday, MaxPerDay, MinGapMinutes,
-                s.PostedIds.LastOrDefault(), s.LastError, s.LastErrorAt, QuietFromHour, QuietUntilHour);
+                s.PostedIds.LastOrDefault(), s.LastError, s.LastErrorAt, QuietFromHour, QuietUntilHour,
+                s.ChannelFailures, RetryAfter(s.ChannelFailures, s.LastErrorAt));
         }
 
         private State LoadState()
@@ -473,6 +712,13 @@ namespace Foras_Khadra.Services
             e.TryGetProperty(name, out var v) && v.ValueKind == JsonValueKind.String ? v.GetString() : null;
 
         private static string Truncate(string s, int max) => s.Length <= max ? s : s[..max] + "…";
+
+        /// <summary>احتياط: لو أعادت Whapi الرمز في نص خطأ، لا يصل إلى الحالة أو السجل أو البريد أو الصفحة.</summary>
+        private string Redact(string s)
+        {
+            var token = Token?.Trim();
+            return string.IsNullOrEmpty(token) || string.IsNullOrEmpty(s) ? s : s.Replace(token, "***", StringComparison.Ordinal);
+        }
 
         private static string Plain(string? html) =>
             Regex.Replace(WebUtility.HtmlDecode(Regex.Replace(html ?? "", "<.*?>", " ")), @"\s+", " ").Trim();

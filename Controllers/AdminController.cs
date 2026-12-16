@@ -433,21 +433,16 @@ namespace Foras_Khadra.Controllers
         }
 
         /// <summary>حالة ناشر قناة واتساب، والقنوات التي يديرها الرقم المربوط (لمعرفة معرّف القناة).</summary>
-        public async Task<IActionResult> WhatsAppChannel([FromServices] IWhatsAppChannelPoster poster)
+        /// <remarks>قراءات Whapi (القنوات والجروبات وحالة الربط) محفوظة 10 دقائق لحماية حصة الطلبات؛ refresh=true يجدّدها.</remarks>
+        public async Task<IActionResult> WhatsAppChannel([FromServices] IWhatsAppChannelPoster poster, bool refresh = false)
         {
-            IReadOnlyList<WhatsAppChannelInfo> channels = Array.Empty<WhatsAppChannelInfo>();
-            string? listError = null;
-            try { channels = await poster.ListChannelsAsync(HttpContext.RequestAborted); }
-            catch (Exception ex) when (ex is not OperationCanceledException) { listError = ex.Message; }
-            ViewBag.Channels = channels;
-            ViewBag.ListError = listError;
-
-            IReadOnlyList<WhatsAppGroupInfo> groups = Array.Empty<WhatsAppGroupInfo>();
-            string? groupsError = null;
-            try { groups = await poster.ListGroupsAsync(HttpContext.RequestAborted); }
-            catch (Exception ex) when (ex is not OperationCanceledException) { groupsError = ex.Message; }
-            ViewBag.Groups = groups;
-            ViewBag.GroupsError = groupsError;
+            var snapshot = await poster.GatewaySnapshotAsync(refresh, HttpContext.RequestAborted);
+            ViewBag.Channels = snapshot.Channels;
+            ViewBag.ListError = snapshot.ChannelsError;
+            ViewBag.Groups = snapshot.Groups;
+            ViewBag.GroupsError = snapshot.GroupsError;
+            ViewBag.Health = snapshot.Health;
+            ViewBag.FetchedAt = snapshot.FetchedAt;
             ViewBag.Digest = poster.DigestStatus();
             return View(poster.Status());
         }
