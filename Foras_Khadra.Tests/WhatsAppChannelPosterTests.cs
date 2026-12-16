@@ -309,7 +309,7 @@ namespace Foras_Khadra.Tests
         public async Task DigestWaitsForItsHourThenReachesOneGroupPerRunWithTheSameList()
         {
             _settings["WhatsApp:Groups"] = "111@g.us, 222@g.us";
-            _settings["WhatsApp:ChannelUrl"] = "https://whatsapp.com/channel/abc";
+            _settings["WhatsApp:ChannelUrl"] = "https://whatsapp.com/channel/abc123";
             Add(1, _now.AddHours(-3), "منحة ألمانيا", FundingType.FullyFunded);
             Add(2, _now.AddHours(-2), "تدريب عن بعد");
 
@@ -325,7 +325,7 @@ namespace Foras_Khadra.Tests
             Assert.Contains("*منحة ألمانيا*", body);
             Assert.Contains("*تدريب عن بعد*", body);
             Assert.Contains("https://x.test/o/1?utm_source=whatsapp-group", body);
-            Assert.Contains("https://whatsapp.com/channel/abc", body);
+            Assert.Contains("https://whatsapp.com/channel/abc123", body);
             Assert.True(body.IndexOf("منحة ألمانيا", StringComparison.Ordinal) < body.IndexOf("تدريب عن بعد", StringComparison.Ordinal)); // الممولة أولًا
 
             // فرصة جديدة بعد تجهيز النشرة لا تغيّرها: الجروب الثاني يصله النص نفسه

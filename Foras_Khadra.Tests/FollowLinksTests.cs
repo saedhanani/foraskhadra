@@ -14,12 +14,12 @@ namespace Foras_Khadra.Tests
                 .Build());
 
         [Fact]
-        public void TelegramHasADefaultAndWhatsAppStaysHiddenWithoutALink()
+        public void AllThreeChannelsHaveOurLinksByDefault()
         {
             var links = From();
             Assert.Equal("https://t.me/foraskhadra", links.Telegram);
             Assert.Equal("https://www.instagram.com/foras_khadra/", links.Instagram);
-            Assert.Null(links.WhatsApp);
+            Assert.Equal("https://whatsapp.com/channel/0029VbF8yW4CxoB0Bmh0M22o", links.WhatsApp);
             Assert.True(links.Any);
         }
 
@@ -56,7 +56,8 @@ namespace Foras_Khadra.Tests
         [InlineData("120363431715283408@newsletter")]           // معرّف Whapi وليس رابطًا
         public void BadWhatsAppLinksAreIgnored(string url)
         {
-            Assert.Null(From(("Follow:WhatsAppUrl", url)).WhatsApp);
+            // الرابط الخاطئ يُهمل ويبقى رابط قناتنا
+            Assert.Equal(FollowLinks.DefaultWhatsApp, From(("Follow:WhatsAppUrl", url)).WhatsApp);
         }
 
         [Theory]

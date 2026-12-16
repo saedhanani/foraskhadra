@@ -159,7 +159,8 @@ namespace Foras_Khadra.Services
         public int QuietUntilHour => Math.Clamp(_config.GetValue("WhatsApp:QuietUntilHour", DefaultQuietUntilHour), 0, 23);
         public int DigestSize => Math.Clamp(_config.GetValue("WhatsApp:DigestSize", 5), 1, 10);
         /// <summary>رابط دعوة قناة واتساب يُضاف في آخر النشرة (اختياري).</summary>
-        private string? ChannelUrl => _config["WhatsApp:ChannelUrl"]?.Trim();
+        /// <summary>رابط القناة في آخر النشرة: من الإعدادات، وإلا رابط أزرار «تابعنا» نفسه.</summary>
+        private string? ChannelUrl => Helpers.FollowLinks.From(_config).WhatsApp;
         public bool GroupsEnabled => !string.IsNullOrWhiteSpace(Token) && Groups.Count > 0;
 
         private string StatePath => Path.Combine(_env.ContentRootPath, "App_Data", "whatsapp-state.json");

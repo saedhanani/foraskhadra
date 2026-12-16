@@ -10,8 +10,8 @@ namespace Foras_Khadra.Helpers
     {
         public const string DefaultTelegram = "https://t.me/foraskhadra";
         public const string DefaultInstagram = "https://www.instagram.com/foras_khadra/";
-        /// <summary>رابط قناة واتساب العام. فارغ حتى يصلنا من المالك: الزر يختفي ما دام فارغًا.</summary>
-        public const string DefaultWhatsApp = "";
+        /// <summary>رابط قناة «فرص خضراء» العام على واتساب (من المالك، 2026-12-16).</summary>
+        public const string DefaultWhatsApp = "https://whatsapp.com/channel/0029VbF8yW4CxoB0Bmh0M22o";
 
         /// <summary>أماكن الأزرار، تُعدّ نقراتها في follow.click بالصيغة «القناة.المكان».</summary>
         public static readonly string[] Places = { "footer", "opportunity", "list", "welcome" };
