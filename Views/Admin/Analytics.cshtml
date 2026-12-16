@@ -252,6 +252,26 @@
                 }
                 @if (!Model.ShareClicks.Any()) { <tr><td class="text-muted">لا نقرات بعد.</td></tr> }
                 </tbody></table>
+                <h5 class="card-title mt-3">نقرات «تابعنا»</h5>
+                <table class="table table-sm mb-0"><tbody>
+                @{
+                    string FollowName(string label)
+                    {
+                        var parts = label.Split('.');
+                        var ch = parts[0] == "whatsapp" ? "واتساب" : parts[0] == "telegram" ? "تيليجرام" : parts[0];
+                        var place = parts.Length < 2 ? "" : parts[1] switch
+                        {
+                            "footer" => "التذييل", "opportunity" => "صفحة الفرصة", "list" => "قوائم الفرص", "welcome" => "بعد التسجيل", _ => parts[1]
+                        };
+                        return ch + " · " + place;
+                    }
+                }
+                @foreach (var (label, count) in Model.FollowClicks)
+                {
+                    <tr><td>@FollowName(label)</td><td class="text-nowrap">@N(count)</td></tr>
+                }
+                @if (!Model.FollowClicks.Any()) { <tr><td class="text-muted">لا نقرات بعد.</td></tr> }
+                </tbody></table>
             </div></div>
         </div>
         <div class="col-lg-3">

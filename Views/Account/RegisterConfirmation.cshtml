@@ -46,6 +46,7 @@
             <input type="hidden" name="returnUrl" value="@returnUrl" />
             <button type="submit" class="btn w-100" style="border:1px solid #1B6B23;color:#1B6B23;border-radius:10px;">@T("لم يصلك؟ أعد إرسال رابط التأكيد", "Nothing received? Resend the link", "Rien reçu ? Renvoyer le lien")</button>
         </form>
+        @await Html.PartialAsync("_FollowCard", "welcome")
     </div>
 </div>
 

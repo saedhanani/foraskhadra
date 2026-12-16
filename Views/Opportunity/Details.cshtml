@@ -502,6 +502,9 @@
         @await Html.PartialAsync("_ShareBar", (Model.Id, title, shareFacts, true))
     }
 
+    @* متابعة قنواتنا: لمن وجد فرصة تهمه، مفتوحة كانت أو مغلقة *@
+    @await Html.PartialAsync("_FollowCard", "opportunity")
+
     @* فرص مشابهة مفتوحة الآن (خطة النمو 0.7) *@
     @if (similar.Count > 0)
     {

@@ -152,6 +152,8 @@ namespace Foras_Khadra.Controllers
                 TopEntries = views.Where(v => v.Entries > 0).GroupBy(v => v.Path).Select(g => (g.Key, g.Sum(v => v.Entries))).OrderByDescending(x => x.Item2).Take(25).ToList(),
                 ShareClicks = events.Where(e => e.Event == "share.click" && e.Label != null).GroupBy(e => e.Label!)
                     .Select(g => (g.Key, g.Sum(e => e.Count))).OrderByDescending(x => x.Item2).ToList(),
+                FollowClicks = events.Where(e => e.Event == "follow.click" && e.Label != null).GroupBy(e => e.Label!)
+                    .Select(g => (g.Key, g.Sum(e => e.Count))).OrderByDescending(x => x.Item2).ToList(),
                 CompassSteps = events.Where(e => e.Event == "compass.step" && e.Label != null).GroupBy(e => e.Label!)
                     .ToDictionary(g => g.Key, g => g.Sum(e => e.Count)),
                 Events = eventTotals,

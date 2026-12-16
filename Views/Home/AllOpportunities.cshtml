@@ -781,8 +781,16 @@
         }
         else
         {
+            @* دعوة متابعة قنواتنا بعد الفرصة السادسة (أو بعد آخر فرصة إن كانت أقل) *@
+            var followAfter = Math.Min(6, Model.Opportunities.Count);
+            var oppIndex = 0;
             @foreach (var opp in Model.Opportunities)
             {
+                oppIndex++;
+                if (oppIndex == followAfter + 1)
+                {
+                    <div class="col-12">@await Html.PartialAsync("_FollowCard", "list")</div>
+                }
                 <div class="col-lg-4 col-md-6">
                     <div class="opp-card shadow-sm">
                         @if (!string.IsNullOrEmpty(opp.ImagePath))
@@ -883,6 +891,10 @@
                         </div>
                     </div>
                 </div>
+            }
+            @if (followAfter > 0 && followAfter == Model.Opportunities.Count)
+            {
+                <div class="col-12">@await Html.PartialAsync("_FollowCard", "list")</div>
             }
         }
     </div>

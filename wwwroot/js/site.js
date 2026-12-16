@@ -112,6 +112,13 @@ function fkSignal(name, label) {
     } catch (err) { }
 }
 
+// ===== أزرار متابعة قنواتنا (_FollowCard والتذييل): عدّ النقرة «القناة.المكان»، والرابط يفتح كالمعتاد =====
+document.addEventListener('click', function (e) {
+    var btn = e.target.closest('[data-follow]');
+    if (!btn) return;
+    fkSignal('follow.click', btn.getAttribute('data-follow') + '.' + btn.getAttribute('data-place'));
+});
+
 // ===== أزرار المشاركة (Views/Shared/_ShareBar.cshtml): عدّ النقرة، نسخ الرابط، والمشاركة الأصلية على الهاتف =====
 document.addEventListener('DOMContentLoaded', function () {
     if (!navigator.share) return;

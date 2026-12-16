@@ -18,6 +18,7 @@ namespace Foras_Khadra.Controllers.Api
         public static readonly IReadOnlyDictionary<string, string[]> Allowed = new Dictionary<string, string[]>
         {
             ["share.click"] = ShareLinkBuilder.Networks,
+            ["follow.click"] = FollowLinks.SignalLabels,
             ["compass.step"] = new[] { "1", "2", "3" }
         };
 

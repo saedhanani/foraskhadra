@@ -445,6 +445,7 @@
     }
     .footer-hero-wrap .social-icons {
         display: flex;
+        flex-wrap: wrap;
         gap: 18px;
         justify-content: center;
         width: fit-content;
@@ -891,6 +892,19 @@ else
                         <a href="https://www.instagram.com/foras_khadra/">
                             <iconify-icon icon="basil:instagram-solid" width="34" height="34"></iconify-icon>
                         </a>
+                        @{ var footerFollow = Foras_Khadra.Helpers.FollowLinks.From(Config); }
+                        @if (footerFollow.WhatsApp != null)
+                        {
+                            <a href="@footerFollow.WhatsApp" target="_blank" rel="noopener" data-follow="whatsapp" data-place="footer" aria-label="WhatsApp" title="WhatsApp">
+                                <iconify-icon icon="mdi:whatsapp" width="34" height="34"></iconify-icon>
+                            </a>
+                        }
+                        @if (footerFollow.Telegram != null)
+                        {
+                            <a href="@footerFollow.Telegram" target="_blank" rel="noopener" data-follow="telegram" data-place="footer" aria-label="Telegram" title="Telegram">
+                                <iconify-icon icon="mdi:telegram" width="34" height="34"></iconify-icon>
+                            </a>
+                        }
                     </div>
                 </div>
             </div>

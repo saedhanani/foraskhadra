@@ -54,6 +54,8 @@ namespace Foras_Khadra.Models
         public List<(string Path, int Entries)> TopEntries { get; set; } = new();
         /// <summary>نقرات أزرار المشاركة حسب الشبكة (خطة النمو 0.6).</summary>
         public List<(string Network, int Count)> ShareClicks { get; set; } = new();
+        /// <summary>نقرات أزرار متابعة قنواتنا: «القناة.المكان» (whatsapp.opportunity…).</summary>
+        public List<(string Label, int Count)> FollowClicks { get; set; } = new();
         /// <summary>خطوات البوصلة التي بلغها الزوار (خطة النمو 0.10): "1"، "2"، "3".</summary>
         public Dictionary<string, int> CompassSteps { get; set; } = new();
         /// <summary>الأحداث بلا تسمية (قمع التسجيل والتقديم والبحث).</summary>
