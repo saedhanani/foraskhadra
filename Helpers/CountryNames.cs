@@ -322,12 +322,24 @@ namespace Foras_Khadra.Helpers
         public static string Display(string? value, string? lang) =>
             Name(FindIso(value), lang) ?? value ?? string.Empty;
 
+        private static readonly (string Name, string Iso)[] LegacyNames =
+        {
+            ("السلطة الفلسطينية", "PS"), ("الأراضي الفلسطينية", "PS"),
+            ("Palestinian Authority", "PS"), ("Palestinian Territories", "PS"), ("Territoires palestiniens", "PS"),
+            ("المملكة العربية السعودية", "SA"), ("Deutschland", "DE"), ("Algérie", "DZ"),
+        };
+
         private static Dictionary<string, string> BuildNameIndex()
         {
             var index = new Dictionary<string, string>(StringComparer.Ordinal);
             foreach (var r in Rows)
                 foreach (var name in new[] { r.Ar, r.En, r.Fr })
                     index.TryAdd(SearchIndexer.Normalize(name), r.Iso);
+
+            // أسماء من القائمة القديمة تختلف بين بيانات اللغة في Windows (الخادم) وLinux (فحص GitHub):
+            // نثبّتها هنا كي لا يتوقف التعرف عليها على نظام التشغيل.
+            foreach (var (name, iso) in LegacyNames)
+                index.TryAdd(SearchIndexer.Normalize(name), iso);
 
             // أسماء القائمة القديمة كما بناها الخادم نفسه (كل ثقافة لها اسم البلد بلغتها)
             foreach (var culture in CultureInfo.GetCultures(CultureTypes.SpecificCultures))
