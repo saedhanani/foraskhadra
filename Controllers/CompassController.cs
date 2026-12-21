@@ -80,11 +80,19 @@ namespace Foras_Khadra.Controllers
         public async Task<IActionResult> Index([Bind(Prefix = "A")] CompassAnswers a)
         {
             a = a.Normalized();
+            var missing = false;
+            if (a.Gender == null)
+            {
+                missing = true;
+                ModelState.AddModelError("A.Gender", T("اختر أنثى أو ذكر.", "Choose female or male.", "Choisissez femme ou homme."));
+            }
             if (a.Goals.Count == 0)
             {
+                missing = true;
                 ModelState.AddModelError("A.Goals", T("اختر هدفًا واحدًا على الأقل.", "Pick at least one goal.", "Choisissez au moins un objectif."));
-                return View(await PageAsync(a, IsIndividual, true));
             }
+            if (missing)
+                return View(await PageAsync(a, IsIndividual, true));
 
             if (IsIndividual)
             {

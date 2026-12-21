@@ -241,7 +241,7 @@ namespace Foras_Khadra.Tests.Integration
             var token = await SiteFactory.AntiforgeryAsync(client, "/compass");
             await client.PostAsync("/compass", new FormUrlEncodedContent(new Dictionary<string, string>
             {
-                ["A.Residence"] = "JO", ["A.Nationality"] = "JO", ["A.Goals"] = "Scholarships", ["__RequestVerificationToken"] = token
+                ["A.Residence"] = "JO", ["A.Nationality"] = "JO", ["A.Goals"] = "Scholarships", ["A.Gender"] = "f", ["__RequestVerificationToken"] = token
             }));
             var html = await (await client.GetAsync("/compass/register")).Content.ReadAsStringAsync();
             Assert.Contains("gsi-btn", html);

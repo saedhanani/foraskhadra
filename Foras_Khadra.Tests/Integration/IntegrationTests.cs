@@ -39,7 +39,7 @@ namespace Foras_Khadra.Tests.Integration
             var token = await SiteFactory.AntiforgeryAsync(client, "/compass");
             var answers = await client.PostAsync("/compass", new FormUrlEncodedContent(new Dictionary<string, string>
             {
-                ["A.Residence"] = "JO", ["A.Nationality"] = "JO", ["A.Goals"] = "Scholarships", ["__RequestVerificationToken"] = token
+                ["A.Residence"] = "JO", ["A.Nationality"] = "JO", ["A.Goals"] = "Scholarships", ["A.Gender"] = "f", ["__RequestVerificationToken"] = token
             }));
             Assert.Equal(HttpStatusCode.Redirect, answers.StatusCode);
             Assert.Contains("/compass/result", answers.Headers.Location!.ToString());
