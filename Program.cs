@@ -61,9 +61,11 @@ builder.Services.AddIdentity<ApplicationUser, IdentityRole>(options =>
 .AddDefaultTokenProviders();
 
 // ===== الدخول والتسجيل بحساب Google (للأفراد) =====
-// يعمل فقط إذا ضُبط Authentication:Google:ClientId و ClientSecret في الإعدادات؛ بدونهما لا يظهر الزر.
-// عنوان الرجوع الذي يُسجَّل في Google Cloud Console: https://www.foraskhadra.com/signin-google
-if (GoogleSignIn.IsConfigured(builder.Configuration))
+// رقم الموقع عند Google (عام) يكفي للزر الرسمي وبطاقة الضغطة الواحدة؛ في Google Cloud Console يُسجَّل https://www.foraskhadra.com
+// في Authorized JavaScript origins. أما الانتقال إلى صفحة Google (أدناه) فيعمل فقط إذا ضُبط ClientSecret في الإعدادات،
+// وعنوان الرجوع المسجَّل له: https://www.foraskhadra.com/signin-google
+GoogleSignIn.UseSiteClientId(builder.Configuration, builder.Environment.IsProduction());
+if (GoogleSignIn.HasSecret(builder.Configuration))
 {
     builder.Services.AddAuthentication().AddGoogle(options =>
     {
@@ -429,7 +431,7 @@ const string EmbeddableCsp = "default-src 'self'; script-src 'self' 'unsafe-inli
 static bool IsEmbeddable(PathString path) =>
     path.StartsWithSegments("/embed/opportunities") || path.StartsWithSegments("/en/embed/opportunities") || path.StartsWithSegments("/fr/embed/opportunities");
 
-// بطاقة Google (One Tap) تحتاج هذه المصادر فقط، وتُفتح إذا ضُبطت مفاتيح Google
+// زر Google وبطاقته يحتاجان هذه المصادر فقط، وتُفتح إذا ضُبط رقم الموقع عند Google
 var siteCsp = !GoogleSignIn.IsConfigured(app.Configuration) ? ContentSecurityPolicy : ContentSecurityPolicy
     .Replace("script-src 'self'", "script-src 'self' https://accounts.google.com/gsi/client")
     .Replace("style-src 'self'", "style-src 'self' https://accounts.google.com/gsi/style")

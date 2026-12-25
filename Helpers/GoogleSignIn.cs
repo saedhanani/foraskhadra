@@ -4,16 +4,33 @@ namespace Foras_Khadra.Helpers
 {
     /// <summary>
     /// الدخول بحساب Google: الإعدادات وقراءة بيانات الحساب من المطالبات (Claims).
-    /// المفاتيح في الإعدادات: Authentication:Google:ClientId و Authentication:Google:ClientSecret.
+    /// الإعدادات: Authentication:Google:ClientId (عام) و Authentication:Google:ClientSecret (اختياري).
+    /// بلا المفتاح السري: زر Google الرسمي وبطاقة الضغطة الواحدة، والدخول برمز موقّع يتحقق منه GoogleIdTokens.
+    /// ومع المفتاح السري: الزر ينقل إلى صفحة Google ويعود إلى /signin-google.
     /// </summary>
     public static class GoogleSignIn
     {
         public const string Scheme = "Google";
         public const string EmailVerifiedClaim = "urn:google:email_verified";
 
-        public static bool IsConfigured(IConfiguration config) =>
-            !string.IsNullOrWhiteSpace(config["Authentication:Google:ClientId"])
-            && !string.IsNullOrWhiteSpace(config["Authentication:Google:ClientSecret"]);
+        private const string ClientIdKey = "Authentication:Google:ClientId";
+
+        /// <summary>رقم www.foraskhadra.com عند Google (مشروع foras-khadra). ليس سرًا: يصل إلى كل متصفح يفتح الموقع.</summary>
+        public const string SiteClientId = "189427139639-l4okihgpsc9n658rh39mq3bshag305cs.apps.googleusercontent.com";
+
+        /// <summary>على الموقع الحي نستعمل رقم الموقع إذا لم تحدد الإعدادات غيره؛ فلا يحتاج الدخول بـ Google أي إعداد على الخادم.</summary>
+        public static void UseSiteClientId(IConfigurationManager config, bool isProduction)
+        {
+            if (isProduction && !IsConfigured(config))
+                config.AddInMemoryCollection(new Dictionary<string, string?> { [ClientIdKey] = SiteClientId });
+        }
+
+        public static string? ClientId(IConfiguration config) => config[ClientIdKey];
+
+        public static bool IsConfigured(IConfiguration config) => !string.IsNullOrWhiteSpace(ClientId(config));
+
+        public static bool HasSecret(IConfiguration config) =>
+            IsConfigured(config) && !string.IsNullOrWhiteSpace(config["Authentication:Google:ClientSecret"]);
 
         // متصفحات مدمجة داخل التطبيقات: Google يرفض الدخول منها (disallowed_useragent)، فزر لا يعمل أسوأ من غيابه
         private static readonly string[] InAppMarks =

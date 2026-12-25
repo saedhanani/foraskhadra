@@ -84,5 +84,24 @@ namespace Foras_Khadra.Tests
             Assert.Equal(("omar.k", ""), GoogleSignIn.Names(Google(), "omar.k@gmail.com"));
             Assert.Null(GoogleSignIn.Email(Google((ClaimTypes.Email, "  "))));
         }
+
+        /// <summary>الموقع الحي يعرف رقمه عند Google بلا إعداد؛ والإعدادات تغلب، ونسخ التطوير تبقى بلا زر.</summary>
+        [Fact]
+        public void TheLiveSiteKnowsItsGoogleIdWithoutAnySetting()
+        {
+            var live = new Microsoft.Extensions.Configuration.ConfigurationManager();
+            GoogleSignIn.UseSiteClientId(live, isProduction: true);
+            Assert.Equal(GoogleSignIn.SiteClientId, GoogleSignIn.ClientId(live));
+            Assert.False(GoogleSignIn.HasSecret(live));
+
+            var custom = new Microsoft.Extensions.Configuration.ConfigurationManager { ["Authentication:Google:ClientId"] = "mine", ["Authentication:Google:ClientSecret"] = "s" };
+            GoogleSignIn.UseSiteClientId(custom, isProduction: true);
+            Assert.Equal("mine", GoogleSignIn.ClientId(custom));
+            Assert.True(GoogleSignIn.HasSecret(custom));
+
+            var development = new Microsoft.Extensions.Configuration.ConfigurationManager();
+            GoogleSignIn.UseSiteClientId(development, isProduction: false);
+            Assert.False(GoogleSignIn.IsConfigured(development));
+        }
     }
 }

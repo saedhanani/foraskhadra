@@ -1,15 +1,19 @@
 ﻿@* زر «المتابعة بحساب Google» + فاصل «أو». returnUrl من ViewData["GoogleReturnUrl"] وإلا ViewData["ReturnUrl"]
-   (لا نمرّر نموذجًا: النموذج null يجعل Razor يمرّر نموذج الصفحة الأم). لا يظهر شيء إذا لم تُضبط مفاتيح Google،
-   عدا رسالة فشل الدخول بـ Google إن وُجدت. يوضع خارج أي <form> آخر. *@
+   (لا نمرّر نموذجًا: النموذج null يجعل Razor يمرّر نموذج الصفحة الأم). لا يظهر شيء إذا لم يُضبط رقم الموقع عند Google،
+   عدا رسالة فشل الدخول بـ Google إن وُجدت. يوضع خارج أي <form> آخر.
+   بلا مفتاح سري: زر Google الرسمي يرسمه google-one-tap.js ويفتح نافذة صغيرة. ومع المفتاح السري: زرنا ينقل إلى صفحة Google. *@
 @using Microsoft.AspNetCore.Identity
 @using Foras_Khadra.Models
 @inject SignInManager<ApplicationUser> SignInManager
+@inject IConfiguration Config
 @{
     var lang = System.Globalization.CultureInfo.CurrentUICulture.TwoLetterISOLanguageName;
     string T(string ar, string en, string fr) => lang == "en" ? en : lang == "fr" ? fr : ar;
     var google = (await SignInManager.GetExternalAuthenticationSchemesAsync())
         .FirstOrDefault(s => s.Name == Foras_Khadra.Helpers.GoogleSignIn.Scheme);
-    if (Foras_Khadra.Helpers.GoogleSignIn.IsInAppBrowser(Context.Request.Headers.UserAgent)) google = null; // داخل إنستغرام وفيسبوك: Google يرفض
+    var inApp = Foras_Khadra.Helpers.GoogleSignIn.IsInAppBrowser(Context.Request.Headers.UserAgent); // داخل إنستغرام وفيسبوك: Google يرفض
+    if (inApp) google = null;
+    var official = google == null && !inApp && Foras_Khadra.Helpers.GoogleSignIn.IsConfigured(Config);
     var error = TempData["ExternalLoginError"] as string;
     var returnUrl = ViewData["GoogleReturnUrl"] as string ?? ViewData["ReturnUrl"] as string;
     // اتجاه صريح: بعض الصفحات (التسجيل) تفرض direction:rtl في CSS حتى بالإنجليزية
@@ -37,9 +41,27 @@
     </form>
     <div class="gsi-or" aria-hidden="true" dir="@dir"><span>@T("أو", "or", "ou")</span></div>
 }
-@if (google != null || !string.IsNullOrEmpty(error))
+@if (official)
+{
+    <div id="gsi-live" dir="@dir">
+        <div class="gsi-error" id="gsi-failed" role="alert" dir="@dir" hidden>@T("لم يكتمل الدخول بحساب Google. حاول مرة أخرى أو استعمل بريدك وكلمة مرور.", "Signing in with Google did not complete. Try again or use your email and a password.", "La connexion avec Google n'a pas abouti. Réessayez ou utilisez votre e-mail et un mot de passe.")</div>
+        <div class="gsi-form" dir="@dir">
+            <div class="gsi-slot" id="gsi-slot"></div>
+            <p class="gsi-note" id="gsi-note" role="status" data-busy="@T("جارٍ الدخول…", "Signing you in…", "Connexion en cours…")">@T("بلا كلمة مرور ولا رسالة تأكيد.", "No password and no confirmation email.", "Sans mot de passe ni e-mail de confirmation.")</p>
+        </div>
+        <div class="gsi-or" aria-hidden="true" dir="@dir"><span>@T("أو", "or", "ou")</span></div>
+    </div>
+    <script asp-append-version="true" src="~/js/google-one-tap.js" defer
+            data-client="@Foras_Khadra.Helpers.GoogleSignIn.ClientId(Config)"
+            data-url="@Url.Action("GoogleOneTap", "Account")"
+            data-button="gsi-slot" data-return="@returnUrl" data-lang="@lang"></script>
+}
+@if (google != null || official || !string.IsNullOrEmpty(error))
 {
 <style>
+    /* مكان زر Google محجوز قبل وصوله حتى لا تقفز الصفحة؛ الزر نفسه إطار من Google بمقاسه (حتى 400) */
+    .gsi-slot { display: flex; justify-content: center; direction: ltr; min-height: 44px; color-scheme: light; }
+    .gsi-slot:empty { max-width: 400px; margin: 0 auto; border-radius: 4px; background: #f1f4f2; }
     .gsi-form { margin: 18px 0 0; text-align: center; }
     .gsi-form[dir="ltr"], .gsi-or[dir="ltr"], .gsi-error[dir="ltr"] { direction: ltr; }
     .gsi-form[dir="rtl"], .gsi-or[dir="rtl"], .gsi-error[dir="rtl"] { direction: rtl; }

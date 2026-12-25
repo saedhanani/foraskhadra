@@ -53,14 +53,22 @@ namespace Foras_Khadra.Tests.Integration
         }
     }
 
+    /// <summary>كالموقع الحي: رقم الموقع عند Google فقط، بلا مفتاح سري. الزر الرسمي يرسل الرمز إلى /Account/GoogleOneTap.</summary>
+    public class GoogleNoSecretSiteFactory : GoogleSiteFactory
+    {
+        protected override string Secret => "";
+    }
+
     /// <summary>الموقع ومفاتيح Google مضبوطة (قيم اختبار): يظهر الزر ويتحوّل الطلب إلى Google.</summary>
     public class GoogleSiteFactory : SiteFactory
     {
+        protected virtual string Secret => "integration-test-secret";
+
         protected override void ConfigureWebHost(IWebHostBuilder builder)
         {
             base.ConfigureWebHost(builder);
             builder.UseSetting("Authentication:Google:ClientId", "integration-test.apps.googleusercontent.com");
-            builder.UseSetting("Authentication:Google:ClientSecret", "integration-test-secret");
+            builder.UseSetting("Authentication:Google:ClientSecret", Secret);
             // مفاتيح توقيع الاختبار بدل مفاتيح Google: لا اتصال بالشبكة
             builder.ConfigureTestServices(services =>
             {
@@ -147,13 +155,14 @@ namespace Foras_Khadra.Tests.Integration
             Assert.Equal(HttpStatusCode.OK, reset.StatusCode); // الصفحة نفسها برسالة، لا تحويل إلى «تم»
         }
 
-        /// <summary>بلا مفاتيح Google (الوضع الحالي في الإنتاج): لا زر، وطلب الدخول بـ Google يعود إلى صفحة الدخول.</summary>
+        /// <summary>بلا رقم الموقع عند Google (نسخ التطوير): لا زر، وطلب الدخول بـ Google يعود إلى صفحة الدخول.</summary>
         [Fact]
         public async Task GoogleButtonIsHiddenAndExternalLoginIsRefusedWithoutKeys()
         {
             var client = _site.Client();
             var html = await (await client.GetAsync("/Account/Login")).Content.ReadAsStringAsync();
             Assert.DoesNotContain("gsi-btn", html);
+            Assert.DoesNotContain("gsi-slot", html);
 
             var token = await SiteFactory.AntiforgeryAsync(client, "/Account/Login");
             var res = await client.PostAsync("/Account/ExternalLogin", new FormUrlEncodedContent(new Dictionary<string, string>
@@ -222,6 +231,89 @@ namespace Foras_Khadra.Tests.Integration
             });
             Assert.Contains("\"success\":false", body);
             Assert.Equal(before, _site.Contacts.Sent.Count);
+        }
+    }
+
+    /// <summary>زر Google الرسمي بلا مفتاح سري (الموقع الحي).</summary>
+    public class GoogleButtonWithoutSecretTests : IClassFixture<GoogleNoSecretSiteFactory>
+    {
+        private readonly GoogleNoSecretSiteFactory _site;
+        public GoogleButtonWithoutSecretTests(GoogleNoSecretSiteFactory site) => _site = site;
+
+        private static string NewEmail(string name) => $"{name}-{Guid.NewGuid():N}@example.test";
+
+        private static async Task<string> PressAsync(HttpClient client, string email, string? returnUrl = null, bool verified = true)
+        {
+            var form = new MultipartFormDataContent
+            {
+                { new StringContent(GoogleTestTokens.Create(sub: "g-" + email, email: email, verified: verified)), "credential" },
+                { new StringContent("true"), "button" }
+            };
+            if (returnUrl != null) form.Add(new StringContent(returnUrl), "returnUrl");
+            var request = new HttpRequestMessage(HttpMethod.Post, "/Account/GoogleOneTap") { Content = form };
+            request.Headers.Add("X-Requested-With", "fetch");
+            var json = await (await client.SendAsync(request)).Content.ReadAsStringAsync();
+            return System.Text.Json.JsonDocument.Parse(json).RootElement.TryGetProperty("redirect", out var to) ? to.GetString()! : json;
+        }
+
+        [Theory]
+        [InlineData("/Account/Login")]
+        [InlineData("/en/Account/Login")]
+        [InlineData("/Account/RegisterUser")]
+        public async Task OfficialButtonShows_AndTheRedirectFlowIsOff(string path)
+        {
+            var client = _site.Client();
+            var response = await client.GetAsync(path);
+            var html = await response.Content.ReadAsStringAsync();
+            Assert.Contains("id=\"gsi-slot\"", html);
+            Assert.Contains("data-client=\"integration-test.apps.googleusercontent.com\"", html);
+            Assert.DoesNotContain("class=\"gsi-btn\"", html);
+            Assert.Contains("https://accounts.google.com/gsi/client", response.Headers.GetValues("Content-Security-Policy").Single());
+            Assert.Equal(HttpStatusCode.NotFound, (await client.GetAsync("/signin-google")).StatusCode);
+        }
+
+        [Fact]
+        public async Task InsideInstagram_TheOfficialButtonIsHiddenToo()
+        {
+            var instagram = _site.Client();
+            instagram.DefaultRequestHeaders.TryAddWithoutValidation("User-Agent", "Mozilla/5.0 (iPhone; CPU iPhone OS 18_0 like Mac OS X) Mobile/15E148 Instagram 350.0.0.0");
+            Assert.DoesNotContain("id=\"gsi-slot\"", await instagram.GetStringAsync("/Account/Login"));
+        }
+
+        [Fact]
+        public async Task NewMember_GoesToTheCompass_AndNextTimeToTheirPage()
+        {
+            var email = NewEmail("sara");
+            Assert.Equal("/compass/me", await PressAsync(_site.Client(), email), ignoreCase: true);
+            Assert.True(_site.InDb(db => db.Users.Single(u => u.Email == email)).EmailConfirmed);
+
+            var client = _site.Client();
+            Assert.Equal("/User/Dashboard", await PressAsync(client, email), ignoreCase: true);
+            // ضغطة ثانية من تبويب قديم وهو داخل: الوجهة نفسها لا صفحة خطأ
+            Assert.Equal("/User/Dashboard", await PressAsync(client, email), ignoreCase: true);
+        }
+
+        [Fact]
+        public async Task ReturnsToWhatTheyWereDoing_ButNeverToAnotherSite()
+        {
+            var email = NewEmail("omar");
+            Assert.Equal("/o/12", await PressAsync(_site.Client(), email, "/o/12"));
+            Assert.Equal("/o/12", await PressAsync(_site.Client(), email, "/o/12"));
+            foreach (var bad in new[] { "https://evil.example/", "//evil.example", "javascript:alert(1)" })
+                Assert.Equal("/User/Dashboard", await PressAsync(_site.Client(), email, bad), ignoreCase: true);
+        }
+
+        [Fact]
+        public async Task AdminsGoToTheirDashboard_AndRefusalsToTheLoginPage()
+        {
+            var admin = await _site.CreateUserAsync(NewEmail("admin"), "Admin");
+            Assert.Equal("/Admin/Dashboard", await PressAsync(_site.Client(), admin.Email!), ignoreCase: true);
+
+            var org = await _site.CreateUserAsync(NewEmail("org"), "Organization");
+            Assert.StartsWith("/Account/Login", await PressAsync(_site.Client(), org.Email!));
+            var client = _site.Client();
+            Assert.StartsWith("/Account/Login", await PressAsync(client, NewEmail("unverified"), verified: false));
+            Assert.Contains("role=\"alert\"", await client.GetStringAsync("/Account/Login"));
         }
     }
 

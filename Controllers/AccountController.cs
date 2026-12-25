@@ -339,11 +339,11 @@ namespace Foras_Khadra.Controllers
             {
                 case GoogleOutcome.SignedIn:
                     await HttpContext.SignOutAsync(IdentityConstants.ExternalScheme);
-                    return await RedirectAfterSignInAsync(user, returnUrl);
+                    return LocalRedirect(await AfterSignInUrlAsync(user, returnUrl));
                 case GoogleOutcome.Registered:
                     await HttpContext.SignOutAsync(IdentityConstants.ExternalScheme);
                     // لا دولة ولا اهتمامات بعد: «بوصلتي» تستورد إجاباته إن أجاب كزائر، وإلا تسأله أسئلة البوصلة
-                    return returnUrl != null ? LocalRedirect(returnUrl) : RedirectToAction("Me", "Compass");
+                    return LocalRedirect(AfterGoogleRegisterUrl(returnUrl));
                 case GoogleOutcome.LockedOut:
                     return ExternalLoginFailed(returnUrl, _localizer["AccountLockedOut"].Value);
                 case GoogleOutcome.NoVerifiedEmail:
@@ -359,27 +359,32 @@ namespace Foras_Khadra.Controllers
         }
 
         /// <summary>
-        /// بطاقة Google بضغطة واحدة (google-one-tap.js): الدخول أو التسجيل دون مغادرة الصفحة. الرمز يتحقق منه IGoogleIdTokens.
+        /// زر Google وبطاقة الضغطة الواحدة (google-one-tap.js): الدخول أو التسجيل من الصفحة نفسها. الرمز يتحقق منه IGoogleIdTokens.
+        /// البطاقة تُبقي الزائر في صفحته، والزر (button) ينقله إلى حيث ينقله الدخول بكلمة المرور.
         /// صفحات الزائر بلا رمز CSRF: نطلب بدله ترويسة لا يستطيع موقع آخر إرسالها (المتصفح يستأذن بـCORS أولًا، ولا نأذن).
         /// </summary>
         [HttpPost]
         [IgnoreAntiforgeryToken]
         [EnableRateLimiting("auth")]
-        public async Task<IActionResult> GoogleOneTap(string? credential, [FromServices] IGoogleIdTokens tokens, [FromServices] IAnalytics analytics)
+        public async Task<IActionResult> GoogleOneTap(string? credential, bool button, string? returnUrl, [FromServices] IGoogleIdTokens tokens, [FromServices] IAnalytics analytics)
         {
             var site = Request.Headers["Sec-Fetch-Site"].ToString();
             if (Request.Headers["X-Requested-With"] != "fetch" || (site.Length > 0 && site != "same-origin"))
                 return BadRequest(new { ok = false });
-            if (User.Identity?.IsAuthenticated == true) return Json(new { ok = true });
+            returnUrl = SafeReturnUrl(returnUrl);
+            if (User.Identity?.IsAuthenticated == true)
+                return button ? Json(new { ok = true, redirect = await AfterSignInUrlAsync(await _userManager.GetUserAsync(User), returnUrl) }) : Json(new { ok = true });
 
             var info = await tokens.ReadAsync(credential, HttpContext.RequestAborted);
             if (info == null) return BadRequest(new { ok = false });
 
-            var (outcome, _) = await SignInWithGoogleAsync(info, analytics);
+            var (outcome, user) = await SignInWithGoogleAsync(info, analytics);
             switch (outcome)
             {
                 case GoogleOutcome.SignedIn:
                 case GoogleOutcome.Registered:
+                    if (button)
+                        return Json(new { ok = true, redirect = outcome == GoogleOutcome.Registered ? AfterGoogleRegisterUrl(returnUrl) : await AfterSignInUrlAsync(user, returnUrl) });
                     analytics.Event("google.onetap");
                     return Json(new { ok = true });
                 case GoogleOutcome.LockedOut:
@@ -389,12 +394,12 @@ namespace Foras_Khadra.Controllers
                     TempData["ExternalLoginError"] = NoVerifiedGoogleEmail;
                     break;
                 case GoogleOutcome.Organization:
-                    ShowOrganizationLogin(null);
+                    ShowOrganizationLogin(returnUrl);
                     break;
                 default:
                     return Json(new { ok = false });
             }
-            return Json(new { ok = false, redirect = Url.Action("Login", "Account") });
+            return Json(new { ok = false, redirect = Url.Action("Login", "Account", new { returnUrl }) });
         }
 
         private enum GoogleOutcome { SignedIn, Registered, LockedOut, NoVerifiedEmail, Organization, Failed }
@@ -485,13 +490,16 @@ namespace Foras_Khadra.Controllers
             return RedirectToAction("Login", new { returnUrl });
         }
 
-        /// <summary>بعد الدخول: إلى ما كان يفعله، وإلا لوحة المدير أو «صفحتي» (كالدخول بكلمة المرور).</summary>
-        private async Task<IActionResult> RedirectAfterSignInAsync(ApplicationUser? user, string? returnUrl)
+        /// <summary>بعد الدخول: إلى ما كان يفعله، وإلا لوحة المدير أو «صفحتي» (كالدخول بكلمة المرور). returnUrl مرّ على SafeReturnUrl.</summary>
+        private async Task<string> AfterSignInUrlAsync(ApplicationUser? user, string? returnUrl)
         {
-            if (returnUrl != null) return LocalRedirect(returnUrl);
-            if (user != null && await _userManager.IsInRoleAsync(user, "Admin")) return RedirectToAction("Dashboard", "Admin");
-            return RedirectToAction("Dashboard", "User");
+            if (returnUrl != null) return Url.Content(returnUrl);
+            var admin = user != null && await _userManager.IsInRoleAsync(user, "Admin");
+            return Url.Action("Dashboard", admin ? "Admin" : "User")!;
         }
+
+        /// <summary>عضو جديد من Google: إلى ما كان يفعله، وإلا «بوصلتي» (تستورد إجاباته كزائر أو تسأله).</summary>
+        private string AfterGoogleRegisterUrl(string? returnUrl) => returnUrl != null ? Url.Content(returnUrl) : Url.Action("Me", "Compass")!;
 
         // ===== الدولة والجنسية: القائمة من Helpers/CountryNames، والنموذج يرسل رمز ISO ويُخزَّن الاسم العربي =====
         private (string? Country, string? Nationality) StoredCountries(string? countryIso, string? nationalityIso)

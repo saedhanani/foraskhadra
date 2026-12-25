@@ -9,7 +9,7 @@ using Foras_Khadra.Helpers;
 namespace Foras_Khadra.Services
 {
     /// <summary>
-    /// بطاقة Google بضغطة واحدة (One Tap): المتصفح يرسل رمزًا موقّعًا من Google، وهنا نتأكد منه قبل أي دخول.
+    /// زر Google وبطاقة الضغطة الواحدة (One Tap): المتصفح يرسل رمزًا موقّعًا من Google، وهنا نتأكد منه قبل أي دخول.
     /// الشروط من https://developers.google.com/identity/gsi/web/guides/verify-google-id-token :
     /// توقيع Google، والرمز صادر لموقعنا نحن (aud)، ومن accounts.google.com (iss)، ولم تنتهِ مدته.
     /// </summary>
@@ -67,7 +67,7 @@ namespace Foras_Khadra.Services
             return await new JsonWebTokenHandler().ValidateTokenAsync(credential, new TokenValidationParameters
             {
                 ValidIssuers = new[] { "https://accounts.google.com", "accounts.google.com" },
-                ValidAudience = _config["Authentication:Google:ClientId"],
+                ValidAudience = GoogleSignIn.ClientId(_config),
                 IssuerSigningKeys = google.SigningKeys,
                 ValidateIssuerSigningKey = true,
                 ValidAlgorithms = new[] { SecurityAlgorithms.RsaSha256 },
