@@ -1,0 +1,6 @@
+@* بطاقة Google بضغطة واحدة للزائر: تظهر فقط لمن هو داخل حساب Google في متصفحه، والباقي في wwwroot/js/google-one-tap.js.
+   متى تُعرض: GoogleSignIn.ShowOneTap (لا تظهر بلا مفاتيح، ولا في صفحات الدخول والمنظمات والنماذج، ولا داخل متصفح إنستغرام وفيسبوك). *@
+@inject IConfiguration Config
+<script asp-append-version="true" src="~/js/google-one-tap.js" defer
+        data-client="@Config["Authentication:Google:ClientId"]"
+        data-url="@Url.Action("GoogleOneTap", "Account")"></script>

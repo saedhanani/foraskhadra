@@ -83,6 +83,13 @@ if (GoogleSignIn.IsConfigured(builder.Configuration))
     });
 }
 
+// بطاقة Google بضغطة واحدة (One Tap): مفاتيح توقيع Google تُجلب مرة وتُحفظ في الذاكرة
+builder.Services.AddSingleton<Microsoft.IdentityModel.Protocols.IConfigurationManager<Microsoft.IdentityModel.Protocols.OpenIdConnect.OpenIdConnectConfiguration>>(_ =>
+    new Microsoft.IdentityModel.Protocols.ConfigurationManager<Microsoft.IdentityModel.Protocols.OpenIdConnect.OpenIdConnectConfiguration>(
+        GoogleIdTokens.MetadataAddress, new Microsoft.IdentityModel.Protocols.OpenIdConnect.OpenIdConnectConfigurationRetriever(),
+        new Microsoft.IdentityModel.Protocols.HttpDocumentRetriever(new HttpClient { Timeout = TimeSpan.FromSeconds(10) })));
+builder.Services.AddSingleton<IGoogleIdTokens, GoogleIdTokens>();
+
 // ===== إعداد الكوكيز =====
 builder.Services.ConfigureApplicationCookie(options =>
 {
@@ -422,6 +429,13 @@ const string EmbeddableCsp = "default-src 'self'; script-src 'self' 'unsafe-inli
 static bool IsEmbeddable(PathString path) =>
     path.StartsWithSegments("/embed/opportunities") || path.StartsWithSegments("/en/embed/opportunities") || path.StartsWithSegments("/fr/embed/opportunities");
 
+// بطاقة Google (One Tap) تحتاج هذه المصادر فقط، وتُفتح إذا ضُبطت مفاتيح Google
+var siteCsp = !GoogleSignIn.IsConfigured(app.Configuration) ? ContentSecurityPolicy : ContentSecurityPolicy
+    .Replace("script-src 'self'", "script-src 'self' https://accounts.google.com/gsi/client")
+    .Replace("style-src 'self'", "style-src 'self' https://accounts.google.com/gsi/style")
+    .Replace("connect-src 'self'", "connect-src 'self' https://accounts.google.com/gsi/")
+    .Replace("frame-src 'self'", "frame-src 'self' https://accounts.google.com/gsi/");
+
 app.Use(async (context, next) =>
 {
     var headers = context.Response.Headers;
@@ -430,7 +444,7 @@ app.Use(async (context, next) =>
     if (!embeddable) headers["X-Frame-Options"] = "SAMEORIGIN";
     headers["Referrer-Policy"] = "strict-origin-when-cross-origin";
     headers["Permissions-Policy"] = "camera=(), microphone=(), geolocation=()";
-    headers["Content-Security-Policy"] = embeddable ? EmbeddableCsp : ContentSecurityPolicy;
+    headers["Content-Security-Policy"] = embeddable ? EmbeddableCsp : siteCsp;
     await next();
 });
 

@@ -15,6 +15,23 @@ namespace Foras_Khadra.Helpers
             !string.IsNullOrWhiteSpace(config["Authentication:Google:ClientId"])
             && !string.IsNullOrWhiteSpace(config["Authentication:Google:ClientSecret"]);
 
+        // متصفحات مدمجة داخل التطبيقات: Google يرفض الدخول منها (disallowed_useragent)، فزر لا يعمل أسوأ من غيابه
+        private static readonly string[] InAppMarks =
+            { "FBAN", "FBAV", "FB_IAB", "Instagram", "Snapchat", "musical_ly", "BytedanceWebview", "LinkedInApp", "MicroMessenger", "; wv)" };
+
+        public static bool IsInAppBrowser(string? userAgent) =>
+            !string.IsNullOrEmpty(userAgent) && InAppMarks.Any(m => userAgent.Contains(m, StringComparison.OrdinalIgnoreCase));
+
+        // صفحات لها زر Google أو غرض آخر، أو نموذج يضيع ما كُتب فيه (الصفحة تُعاد بعد الدخول): لا بطاقة فوقها
+        private static readonly string[] NoOneTap = { "Account", "Organization", "Partners", "Compass", "Contact", "Embed" };
+
+        /// <summary>بطاقة الضغطة الواحدة: للزائر في صفحات المحتوى، إذا ضُبطت المفاتيح وكان متصفحه يقبلها.</summary>
+        public static bool ShowOneTap(IConfiguration config, HttpContext http, string? controller) =>
+            IsConfigured(config)
+            && http.User.Identity?.IsAuthenticated != true
+            && !NoOneTap.Contains(controller, StringComparer.OrdinalIgnoreCase)
+            && !IsInAppBrowser(http.Request.Headers.UserAgent);
+
         public static string? Email(ClaimsPrincipal principal)
         {
             var email = principal.FindFirstValue(ClaimTypes.Email)?.Trim();

@@ -7,6 +7,7 @@ using Microsoft.AspNetCore.Identity.UI.Services;
 using Microsoft.AspNetCore.TestHost;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.DependencyInjection.Extensions;
+using Foras_Khadra.Models;
 using Xunit;
 
 namespace Foras_Khadra.Tests.Integration
@@ -60,6 +61,12 @@ namespace Foras_Khadra.Tests.Integration
             base.ConfigureWebHost(builder);
             builder.UseSetting("Authentication:Google:ClientId", "integration-test.apps.googleusercontent.com");
             builder.UseSetting("Authentication:Google:ClientSecret", "integration-test-secret");
+            // مفاتيح توقيع الاختبار بدل مفاتيح Google: لا اتصال بالشبكة
+            builder.ConfigureTestServices(services =>
+            {
+                services.RemoveAll<Microsoft.IdentityModel.Protocols.IConfigurationManager<Microsoft.IdentityModel.Protocols.OpenIdConnect.OpenIdConnectConfiguration>>();
+                services.AddSingleton(Foras_Khadra.Tests.GoogleTestTokens.Manager());
+            });
         }
     }
 
@@ -262,6 +269,139 @@ namespace Foras_Khadra.Tests.Integration
             Assert.StartsWith("https://accounts.google.com/o/oauth2/v2/auth", location);
             Assert.Contains("client_id=integration-test.apps.googleusercontent.com", location);
             Assert.Contains(Uri.EscapeDataString("https://localhost/signin-google"), location);
+        }
+
+        // ===== بطاقة Google بضغطة واحدة =====
+        private static string NewEmail(string name) => $"{name}-{Guid.NewGuid():N}@example.test";
+
+        private static Task<HttpResponseMessage> TapAsync(HttpClient client, string credential, string? requestedWith = "fetch", string? site = null)
+        {
+            var request = new HttpRequestMessage(HttpMethod.Post, "/Account/GoogleOneTap")
+            {
+                Content = new MultipartFormDataContent { { new StringContent(credential), "credential" } }
+            };
+            if (requestedWith != null) request.Headers.Add("X-Requested-With", requestedWith);
+            if (site != null) request.Headers.Add("Sec-Fetch-Site", site);
+            return client.SendAsync(request);
+        }
+
+        private async Task<bool> IsMemberAsync(HttpClient client) =>
+            (await client.GetAsync("/compass/me")).Headers.Location?.ToString().Contains("/Account/Login") != true;
+
+        private async Task<int> OpportunityAsync()
+        {
+            var admin = await _site.CreateUserAsync(NewEmail("admin"), "Admin");
+            return await _site.SeedOpportunityAsync(admin.Id, OpportunityType.Scholarships);
+        }
+
+        [Fact]
+        public async Task OneTap_CreatesAConfirmedMemberInOneStep_AndRecognisesThemNextTime()
+        {
+            var email = NewEmail("sara");
+            var token = GoogleTestTokens.Create(sub: "g-" + email, email: email, first: "سارة", last: "أحمد");
+            var client = _site.Client();
+            Assert.False(await IsMemberAsync(client));
+
+            var first = await TapAsync(client, token, site: "same-origin");
+            Assert.Equal("{\"ok\":true}", await first.Content.ReadAsStringAsync());
+            Assert.True(await IsMemberAsync(client));
+            var user = _site.InDb(db => db.Users.Single(u => u.Email == email));
+            Assert.True(user.EmailConfirmed);
+            Assert.Null(user.PasswordHash);
+            Assert.Equal("سارة أحمد", user.FullName);
+            Assert.Contains("أهلًا سارة، حسابك جاهز.", System.Net.WebUtility.HtmlDecode(await client.GetStringAsync("/")));
+
+            var phone = _site.Client();
+            await TapAsync(phone, token);
+            Assert.True(await IsMemberAsync(phone));
+            Assert.Equal(1, _site.InDb(db => db.Users.Count(u => u.Email == email)));
+        }
+
+        [Fact]
+        public async Task OneTap_RefusesOtherSitesAndFakeTokens()
+        {
+            var email = NewEmail("victim");
+            var good = GoogleTestTokens.Create(sub: "g-" + email, email: email);
+            var client = _site.Client();
+            Assert.Equal(HttpStatusCode.BadRequest, (await TapAsync(client, good, requestedWith: null)).StatusCode);
+            Assert.Equal(HttpStatusCode.BadRequest, (await TapAsync(client, good, site: "cross-site")).StatusCode);
+            Assert.Equal(HttpStatusCode.BadRequest, (await TapAsync(client, GoogleTestTokens.Create(email: email, audience: "another-site"))).StatusCode);
+            Assert.False(await IsMemberAsync(client));
+            Assert.False(_site.InDb(db => db.Users.Any(u => u.Email == email)));
+        }
+
+        [Fact]
+        public async Task OneTap_OnAnUnconfirmedAccount_TakesItBackFromWhoeverOpenedIt()
+        {
+            // شخص آخر سجّل ببريد ليس له ووضع كلمة مرور، ثم جاء صاحب البريد بحساب Google
+            var user = await _site.CreateUserAsync(NewEmail("owner"), "User", confirmed: false);
+            await TapAsync(_site.Client(), GoogleTestTokens.Create(sub: "g-" + user.Email, email: user.Email));
+            var after = _site.InDb(db => db.Users.Single(u => u.Id == user.Id));
+            Assert.True(after.EmailConfirmed);
+            Assert.Null(after.PasswordHash);
+            Assert.NotEqual(user.SecurityStamp, after.SecurityStamp);
+
+            // أما الحساب المؤكَّد فتبقى كلمة مروره
+            var confirmed = await _site.CreateUserAsync(NewEmail("member"), "User");
+            await TapAsync(_site.Client(), GoogleTestTokens.Create(sub: "g-" + confirmed.Email, email: confirmed.Email));
+            Assert.NotNull(_site.InDb(db => db.Users.Single(u => u.Id == confirmed.Id)).PasswordHash);
+        }
+
+        [Fact]
+        public async Task OneTap_OrganizationsAndUnverifiedEmails_GoToTheLoginPageWithAReason()
+        {
+            var org = await _site.CreateUserAsync(NewEmail("org"), "Organization");
+            foreach (var token in new[]
+                     {
+                         GoogleTestTokens.Create(sub: "g-" + org.Email, email: org.Email),
+                         GoogleTestTokens.Create(sub: "g-unverified", email: NewEmail("unverified"), verified: false)
+                     })
+            {
+                var client = _site.Client();
+                Assert.Contains("\"redirect\":\"/Account/Login\"", await (await TapAsync(client, token)).Content.ReadAsStringAsync());
+                Assert.False(await IsMemberAsync(client));
+            }
+        }
+
+        [Fact]
+        public async Task OneTapCard_ShowsToGuestsOnContentPagesOnly()
+        {
+            const string card = "google-one-tap.js";
+            var page = $"/o/{await OpportunityAsync()}";
+            var guest = _site.Client();
+            var response = await guest.GetAsync(page);
+            Assert.Contains(card, await response.Content.ReadAsStringAsync());
+            var csp = response.Headers.GetValues("Content-Security-Policy").Single();
+            Assert.Contains("script-src 'self' https://accounts.google.com/gsi/client", csp);
+            Assert.Contains("frame-src 'self' https://accounts.google.com/gsi/", csp);
+            Assert.DoesNotContain(card, await guest.GetStringAsync("/Account/Login"));
+            Assert.DoesNotContain(card, await guest.GetStringAsync("/compass"));
+
+            var member = await _site.CreateUserAsync(NewEmail("member"), "User");
+            var signedIn = _site.Client();
+            await SiteFactory.LoginAsync(signedIn, member.Email!, SiteFactory.Password);
+            Assert.DoesNotContain(card, await signedIn.GetStringAsync(page));
+        }
+
+        [Fact]
+        public async Task NewMemberOnTheCompass_CanSkipToOpportunities_GuestsSeeTheOldText()
+        {
+            var email = NewEmail("skip");
+            var member = _site.Client();
+            await TapAsync(member, GoogleTestTokens.Create(sub: "g-" + email, email: email));
+            Assert.Contains("data-compass-skip", await member.GetStringAsync("/compass"));
+            Assert.DoesNotContain("data-compass-skip", await _site.Client().GetStringAsync("/compass"));
+        }
+
+        [Fact]
+        public async Task InsideInstagram_GoogleIsHidden_BecauseGoogleRefusesIt()
+        {
+            var instagram = _site.Client();
+            instagram.DefaultRequestHeaders.TryAddWithoutValidation("User-Agent", "Mozilla/5.0 (iPhone; CPU iPhone OS 18_0 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Mobile/15E148 Instagram 350.0.0.0");
+            var login = await instagram.GetStringAsync("/Account/Login");
+            Assert.DoesNotContain("class=\"gsi-btn\"", login);
+            Assert.Contains("name=\"Password\"", login);
+            Assert.DoesNotContain("google-one-tap.js", await instagram.GetStringAsync($"/o/{await OpportunityAsync()}"));
         }
 
         [Fact]

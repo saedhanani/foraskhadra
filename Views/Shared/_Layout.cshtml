@@ -982,6 +982,12 @@ else
     <partial name="_MobileTabBar" />
 }
 
+@if (TempData["SignedInToast"] is string signedIn)
+{
+    <div role="status" id="signedInToast" style="position:fixed;inset-inline:0;top:84px;margin-inline:auto;width:max-content;max-width:calc(100% - 32px);z-index:1100;background:#25652C;color:#fff;font-weight:700;padding:12px 20px;border-radius:12px;box-shadow:0 8px 24px rgba(0,0,0,.2);">@signedIn</div>
+    <script>setTimeout(function () { document.getElementById('signedInToast').remove(); }, 5000);</script>
+}
+
 <!-- Scripts -->
 <script asp-append-version="true" src="~/lib/jquery/dist/jquery.min.js"></script>
 <script asp-append-version="true" src="~/lib/bootstrap/dist/js/bootstrap.bundle.min.js"></script>
@@ -991,6 +997,11 @@ else
     // إعادة محاولة تلقائية للطلبات التي يقطعها الخادم (انظر wwwroot/sw.js)
     if ('serviceWorker' in navigator) { navigator.serviceWorker.register('/sw.js').catch(function () { }); }
 </script>
+
+@if (!hideNavAndFooter && Foras_Khadra.Helpers.GoogleSignIn.ShowOneTap(Context.RequestServices.GetRequiredService<IConfiguration>(), Context, currentController))
+{
+    <partial name="_GoogleOneTap" />
+}
 
 @RenderSection("Scripts", required: false)
 </body>

@@ -334,49 +334,118 @@ namespace Foras_Khadra.Controllers
             var info = await _signInManager.GetExternalLoginInfoAsync();
             if (info == null) return ExternalLoginFailed(returnUrl, notCompleted);
 
+            var (outcome, user) = await SignInWithGoogleAsync(info, analytics);
+            switch (outcome)
+            {
+                case GoogleOutcome.SignedIn:
+                    await HttpContext.SignOutAsync(IdentityConstants.ExternalScheme);
+                    return await RedirectAfterSignInAsync(user, returnUrl);
+                case GoogleOutcome.Registered:
+                    await HttpContext.SignOutAsync(IdentityConstants.ExternalScheme);
+                    // لا دولة ولا اهتمامات بعد: «بوصلتي» تستورد إجاباته إن أجاب كزائر، وإلا تسأله أسئلة البوصلة
+                    return returnUrl != null ? LocalRedirect(returnUrl) : RedirectToAction("Me", "Compass");
+                case GoogleOutcome.LockedOut:
+                    return ExternalLoginFailed(returnUrl, _localizer["AccountLockedOut"].Value);
+                case GoogleOutcome.NoVerifiedEmail:
+                    return ExternalLoginFailed(returnUrl, NoVerifiedGoogleEmail);
+                case GoogleOutcome.Organization:
+                    // الرسالة نفسها التي تراها المنظمة عند الدخول بكلمة المرور من صفحة الأفراد
+                    await HttpContext.SignOutAsync(IdentityConstants.ExternalScheme);
+                    ShowOrganizationLogin(returnUrl);
+                    return RedirectToAction("Login", new { returnUrl });
+                default:
+                    return ExternalLoginFailed(returnUrl, notCompleted);
+            }
+        }
+
+        /// <summary>
+        /// بطاقة Google بضغطة واحدة (google-one-tap.js): الدخول أو التسجيل دون مغادرة الصفحة. الرمز يتحقق منه IGoogleIdTokens.
+        /// صفحات الزائر بلا رمز CSRF: نطلب بدله ترويسة لا يستطيع موقع آخر إرسالها (المتصفح يستأذن بـCORS أولًا، ولا نأذن).
+        /// </summary>
+        [HttpPost]
+        [IgnoreAntiforgeryToken]
+        [EnableRateLimiting("auth")]
+        public async Task<IActionResult> GoogleOneTap(string? credential, [FromServices] IGoogleIdTokens tokens, [FromServices] IAnalytics analytics)
+        {
+            var site = Request.Headers["Sec-Fetch-Site"].ToString();
+            if (Request.Headers["X-Requested-With"] != "fetch" || (site.Length > 0 && site != "same-origin"))
+                return BadRequest(new { ok = false });
+            if (User.Identity?.IsAuthenticated == true) return Json(new { ok = true });
+
+            var info = await tokens.ReadAsync(credential, HttpContext.RequestAborted);
+            if (info == null) return BadRequest(new { ok = false });
+
+            var (outcome, _) = await SignInWithGoogleAsync(info, analytics);
+            switch (outcome)
+            {
+                case GoogleOutcome.SignedIn:
+                case GoogleOutcome.Registered:
+                    analytics.Event("google.onetap");
+                    return Json(new { ok = true });
+                case GoogleOutcome.LockedOut:
+                    TempData["ExternalLoginError"] = _localizer["AccountLockedOut"].Value;
+                    break;
+                case GoogleOutcome.NoVerifiedEmail:
+                    TempData["ExternalLoginError"] = NoVerifiedGoogleEmail;
+                    break;
+                case GoogleOutcome.Organization:
+                    ShowOrganizationLogin(null);
+                    break;
+                default:
+                    return Json(new { ok = false });
+            }
+            return Json(new { ok = false, redirect = Url.Action("Login", "Account") });
+        }
+
+        private enum GoogleOutcome { SignedIn, Registered, LockedOut, NoVerifiedEmail, Organization, Failed }
+
+        private string NoVerifiedGoogleEmail => T("حساب Google لم يشارك بريدًا مُتحقَّقًا منه. أنشئ حسابًا ببريدك وكلمة مرور.",
+            "Your Google account did not share a verified email. Create an account with your email and a password.",
+            "Votre compte Google n'a pas partagé d'e-mail vérifié. Créez un compte avec votre e-mail et un mot de passe.");
+
+        private void ShowOrganizationLogin(string? returnUrl)
+        {
+            TempData["OrgLoginAlert"] = _localizer["OrgLoginAlert"].Value;
+            TempData["OrgLoginRedirectText"] = _localizer["OrgLoginRedirectText"].Value;
+            TempData["OrgLoginRedirect"] = Url.Action("Login", "Organization", new { returnUrl });
+        }
+
+        /// <summary>منطق واحد للزر وللبطاقة: يدخل، أو يربط حسابًا موجودًا، أو ينشئ حسابًا ببريد مؤكَّد.</summary>
+        private async Task<(GoogleOutcome Outcome, ApplicationUser? User)> SignInWithGoogleAsync(ExternalLoginInfo info, IAnalytics analytics)
+        {
             // 1) حساب Google مربوط من قبل
             var signIn = await _signInManager.ExternalLoginSignInAsync(info.LoginProvider, info.ProviderKey, isPersistent: true, bypassTwoFactor: true);
             if (signIn.Succeeded)
             {
                 analytics.Event("login.done");
                 analytics.Event("login.google");
-                return await RedirectAfterSignInAsync(await _userManager.FindByLoginAsync(info.LoginProvider, info.ProviderKey), returnUrl);
+                return (GoogleOutcome.SignedIn, await _userManager.FindByLoginAsync(info.LoginProvider, info.ProviderKey));
             }
-            if (signIn.IsLockedOut) return ExternalLoginFailed(returnUrl, _localizer["AccountLockedOut"].Value);
+            if (signIn.IsLockedOut) return (GoogleOutcome.LockedOut, null);
 
             var email = GoogleSignIn.Email(info.Principal);
-            if (email == null || !GoogleSignIn.IsEmailVerified(info.Principal))
-                return ExternalLoginFailed(returnUrl, T("حساب Google لم يشارك بريدًا مُتحقَّقًا منه. أنشئ حسابًا ببريدك وكلمة مرور.",
-                    "Your Google account did not share a verified email. Create an account with your email and a password.",
-                    "Votre compte Google n'a pas partagé d'e-mail vérifié. Créez un compte avec votre e-mail et un mot de passe."));
+            if (email == null || !GoogleSignIn.IsEmailVerified(info.Principal)) return (GoogleOutcome.NoVerifiedEmail, null);
 
             var user = await _userManager.FindByEmailAsync(email);
             if (user != null)
             {
-                // 2) البريد مسجَّل من قبل بكلمة مرور: Google أثبت ملكيته، فيُربط الحسابان ويُؤكَّد البريد.
-                // حسابات المنظمات لا تُربط (لها صفحة دخول خاصة) — الرسالة نفسها التي يراها عند الدخول بكلمة المرور.
-                if (await _userManager.IsInRoleAsync(user, "Organization"))
-                {
-                    await HttpContext.SignOutAsync(IdentityConstants.ExternalScheme);
-                    TempData["OrgLoginAlert"] = _localizer["OrgLoginAlert"].Value;
-                    TempData["OrgLoginRedirectText"] = _localizer["OrgLoginRedirectText"].Value;
-                    TempData["OrgLoginRedirect"] = Url.Action("Login", "Organization", new { returnUrl });
-                    return RedirectToAction("Login", new { returnUrl });
-                }
-                if (await _userManager.IsLockedOutAsync(user)) return ExternalLoginFailed(returnUrl, _localizer["AccountLockedOut"].Value);
+                // 2) البريد مسجَّل من قبل: Google أثبت ملكيته، فيُربط الحسابان ويُؤكَّد البريد. حسابات المنظمات لا تُربط (لها صفحة دخول خاصة).
+                if (await _userManager.IsInRoleAsync(user, "Organization")) return (GoogleOutcome.Organization, null);
+                if (await _userManager.IsLockedOutAsync(user)) return (GoogleOutcome.LockedOut, null);
 
-                var linked = await _userManager.AddLoginAsync(user, info);
-                if (!linked.Succeeded) return ExternalLoginFailed(returnUrl, notCompleted);
+                if (!(await _userManager.AddLoginAsync(user, info)).Succeeded) return (GoogleOutcome.Failed, null);
                 if (!user.EmailConfirmed)
                 {
+                    // لم يُثبت أحد من قبل أنه صاحب هذا البريد: قد يكون غيره فتح الحساب به. تُلغى كلمة المرور القديمة وكل جلسة مفتوحة.
                     user.EmailConfirmed = true;
                     await _userManager.UpdateAsync(user);
+                    if (await _userManager.HasPasswordAsync(user)) await _userManager.RemovePasswordAsync(user);
+                    await _userManager.UpdateSecurityStampAsync(user);
                 }
                 await _signInManager.SignInAsync(user, isPersistent: true, info.LoginProvider);
-                await HttpContext.SignOutAsync(IdentityConstants.ExternalScheme);
                 analytics.Event("login.done");
                 analytics.Event("login.google");
-                return await RedirectAfterSignInAsync(user, returnUrl);
+                return (GoogleOutcome.SignedIn, user);
             }
 
             // 3) جديد: حساب بلا كلمة مرور وبريد مؤكَّد (روابط «قدّم الآن» مفتوحة فورًا)
@@ -393,8 +462,7 @@ namespace Foras_Khadra.Controllers
                 Role = UserRole.User,
                 CreatedAt = System.DateTime.Now
             };
-            var created = await _userManager.CreateAsync(user);
-            if (!created.Succeeded) return ExternalLoginFailed(returnUrl, notCompleted);
+            if (!(await _userManager.CreateAsync(user)).Succeeded) return (GoogleOutcome.Failed, null);
             await _userManager.AddToRoleAsync(user, "User");
             await _userManager.AddLoginAsync(user, info);
 
@@ -405,11 +473,10 @@ namespace Foras_Khadra.Controllers
             }
 
             await _signInManager.SignInAsync(user, isPersistent: true, info.LoginProvider);
-            await HttpContext.SignOutAsync(IdentityConstants.ExternalScheme);
             analytics.Event("register.done");
             analytics.Event("register.google");
-            // لا دولة ولا اهتمامات بعد: «بوصلتي» تستورد إجاباته إن أجاب كزائر، وإلا تسأله أسئلة البوصلة
-            return returnUrl != null ? LocalRedirect(returnUrl) : RedirectToAction("Me", "Compass");
+            TempData["SignedInToast"] = T($"أهلًا {first}، حسابك جاهز.", $"Welcome {first}, your account is ready.", $"Bienvenue {first}, votre compte est prêt.");
+            return (GoogleOutcome.Registered, user);
         }
 
         private IActionResult ExternalLoginFailed(string? returnUrl, string message)

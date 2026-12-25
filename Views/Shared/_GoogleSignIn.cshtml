@@ -9,6 +9,7 @@
     string T(string ar, string en, string fr) => lang == "en" ? en : lang == "fr" ? fr : ar;
     var google = (await SignInManager.GetExternalAuthenticationSchemesAsync())
         .FirstOrDefault(s => s.Name == Foras_Khadra.Helpers.GoogleSignIn.Scheme);
+    if (Foras_Khadra.Helpers.GoogleSignIn.IsInAppBrowser(Context.Request.Headers.UserAgent)) google = null; // داخل إنستغرام وفيسبوك: Google يرفض
     var error = TempData["ExternalLoginError"] as string;
     var returnUrl = ViewData["GoogleReturnUrl"] as string ?? ViewData["ReturnUrl"] as string;
     // اتجاه صريح: بعض الصفحات (التسجيل) تفرض direction:rtl في CSS حتى بالإنجليزية

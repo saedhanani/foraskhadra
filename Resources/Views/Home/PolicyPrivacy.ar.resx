@@ -153,6 +153,9 @@
   <data name="DataCollected2" xml:space="preserve">
     <value>بيانات استخدام الموقع بما في ذلك نوع جهازك، المتصفح، عنوان IP، وسلوك التصفح</value>
   </data>
+  <data name="DataCollected3" xml:space="preserve">
+    <value>عند التسجيل بحساب Google نحفظ اسمك وبريدك فقط، ولا يمكننا الوصول إلى رسائلك أو ملفاتك أو كلمة مرورك</value>
+  </data>
   <data name="DataProtection" xml:space="preserve">
     <value>حماية البيانات</value>
   </data>

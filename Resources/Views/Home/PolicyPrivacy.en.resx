@@ -153,6 +153,9 @@
   <data name="DataCollected2" xml:space="preserve">
     <value>Website usage data including your device type, browser, IP address, and browsing behavior</value>
   </data>
+  <data name="DataCollected3" xml:space="preserve">
+    <value>When you sign up with Google we keep only your name and email. We cannot access your messages, files or password</value>
+  </data>
   <data name="DataProtection" xml:space="preserve">
     <value>Data Protection</value>
   </data>

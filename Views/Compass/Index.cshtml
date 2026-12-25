@@ -36,9 +36,20 @@
     <header class="cp-head">
         <span class="cp-kicker"><i class="bi bi-compass"></i> @T("بوصلة", "Compass", "Boussole")</span>
         <h1>@(Model.IsEdit ? T("حدّث إجاباتك", "Update your answers", "Mettez à jour vos réponses") : T("كم فرصة تستطيع التقديم عليها الآن؟", "How many opportunities can you apply to right now?", "À combien d'opportunités pouvez-vous postuler maintenant ?"))</h1>
+        @if (Model.IsMember && !Model.IsEdit)
+        {
+            @* عضو بلا ملف (مثلًا سجّل للتو بحساب Google): لا نقول «بلا حساب»، وله أن يتخطّى *@
+            <p>@T("حسابك جاهز. أجب عن 8 أسئلة في دقيقتين لنعرض لك ما يناسبك، أو تصفّح الفرص الآن وعُد إلى البوصلة متى شئت.",
+                 "Your account is ready. Answer 8 questions in two minutes and we'll show you what fits you, or browse opportunities now and come back any time.",
+                 "Votre compte est prêt. Répondez à 8 questions en deux minutes pour voir ce qui vous convient, ou parcourez les opportunités et revenez quand vous voulez.")</p>
+            <p><a class="cp-btn" data-compass-skip href="@Url.Action("AllOpportunities", "Home")">@T("تصفّح الفرص", "Browse opportunities", "Parcourir les opportunités")</a></p>
+        }
+        else
+        {
         <p>@T("8 أسئلة، دقيقتان، بلا حساب. النتيجة: الفرص المؤهَّل لها اليوم، وما سيُفتح لك قريبًا، وما ينقصك لتصبح جاهزًا.",
              "8 questions, two minutes, no account. You get: what you qualify for today, what opens soon, and what you still need.",
              "8 questions, deux minutes, sans compte. Résultat : ce à quoi vous êtes éligible aujourd'hui, ce qui s'ouvre bientôt et ce qu'il vous manque.")</p>
+        }
         <ol class="cp-steps" aria-label="@T("الخطوات", "Steps", "Étapes")">
             <li data-step-dot="1" class="is-active"><span>1</span>@T("من أنت", "About you", "Vous")</li>
             <li data-step-dot="2"><span>2</span>@T("مؤهلاتك", "Your background", "Votre parcours")</li>
